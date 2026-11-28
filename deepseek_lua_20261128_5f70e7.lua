@@ -1,0 +1,846 @@
+--[[
+    CLARA CHAT — Modifikasi dari RISER RECHAT V62
+    - Splash: "ClaraMyUwuu💋" (rainbow, fullscreen, tombol OK)
+    - Menu: CHAT + SETTINGS saja
+    - Settings: "Chat as" selector (default LORD ARIEF HACKER GOD)
+    - Tanpa join broadcast
+    - Firebase: riserchat-b8295 (milik pembuat asli)
+]]
+
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local RunService = game:GetService("RunService")
+local Debris = game:GetService("Debris")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local UserId = LocalPlayer.UserId
+local ScriptStartTime = os.time()
+
+-- SAFE TARGET GUI
+local TargetGui = CoreGui
+if not pcall(function() return CoreGui.Name end) then
+    TargetGui = PlayerGui
+end
+
+-- CONFIG
+local NOTIFICATION_SOUND_ID = "rbxassetid://131661992591924"
+local TOGGLE_SOUND_ID = "rbxassetid://12221967195"
+local CurrentThemeColor = Color3.fromRGB(255, 20, 147)
+local DarkBG = Color3.fromRGB(18, 18, 24)
+local SecondaryBG = Color3.fromRGB(28, 28, 36)
+local renderedMessageIds = {}
+local IsFullyLoaded = false
+local uiToggled = true
+local LastMessageTime = 0
+local MESSAGE_COOLDOWN = 1.5
+
+-- FIREBASE (milik pembuat script asli)
+local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
+local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
+
+-- ============================================
+-- CHAT AS STATE (default LORD ARIEF HACKER GOD)
+-- ============================================
+local ChatAsName = "LORD ARIEF HACKER GOD"
+local ChatAsUserId = UserId -- avatar tetap pakai avatar kamu
+
+-- Registry nama (dari script asli, disederhanakan)
+local RegistryNames = {
+    "LORD ARIEF HACKER GOD",
+    "4rnav_1xkzZ", "SASUKE", "Quitted_Pinki", "MAF1AxBOSSxVIRAAT",
+    "KAIZO", "AARAV", "MAF1AxPxM_JAYDEV", "BxD_ZeNit", "NOT_ROLEX",
+    "IshaxannXD", "EGOxMAF1A_NOAH", "R3FL3XxCREATOR_SAM", "Legend",
+    "GOKU", "DADA", "SIGMA", "AIZEN", "ANSHH", "KING",
+    "BADMOSH", "Youtuber", "BATMAN", "ERROR", "MYSTICAL",
+}
+
+-- ============================================
+-- REQUEST HELPER (fallback)
+-- ============================================
+local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
+if not request_func then
+    request_func = function(options)
+        local success, result = pcall(function()
+            if options.Method == "GET" then
+                return {StatusCode = 200, Body = game:HttpGet(options.Url)}
+            elseif options.Method == "POST" or options.Method == "PUT" then
+                return {StatusCode = 200, Body = game:HttpPost(options.Url, options.Body)}
+            end
+        end)
+        return success and result or {StatusCode = 400, Body = "null"}
+    end
+end
+
+-- ============================================
+-- SPLASH SCREEN: ClaraMyUwuu💋
+-- ============================================
+local SplashGui = Instance.new("ScreenGui")
+SplashGui.Name = "ClaraSplash"
+SplashGui.Parent = TargetGui
+SplashGui.IgnoreGuiInset = true
+SplashGui.ResetOnSpawn = false
+
+local SplashFrame = Instance.new("Frame")
+SplashFrame.Size = UDim2.new(1, 0, 1, 0)
+SplashFrame.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+SplashFrame.BorderSizePixel = 0
+SplashFrame.Parent = SplashGui
+
+-- rainbow animation
+task.spawn(function()
+    local hue = 0
+    while SplashFrame and SplashFrame.Parent do
+        hue = (hue + 0.005) % 1
+        SplashFrame.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
+        task.wait()
+    end
+end)
+
+local SplashText = Instance.new("TextLabel")
+SplashText.Size = UDim2.new(1, 0, 0, 200)
+SplashText.Position = UDim2.new(0, 0, 0.5, -100)
+SplashText.BackgroundTransparency = 1
+SplashText.Text = "ClaraMyUwuu💋"
+SplashText.TextColor3 = Color3.fromRGB(255, 255, 255)
+SplashText.TextScaled = true
+SplashText.Font = Enum.Font.GothamBold
+SplashText.TextStrokeTransparency = 0
+SplashText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+SplashText.Parent = SplashFrame
+
+local SplashOk = Instance.new("TextButton")
+SplashOk.Size = UDim2.new(0, 100, 0, 45)
+SplashOk.Position = UDim2.new(1, -120, 1, -60)
+SplashOk.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+SplashOk.TextColor3 = Color3.fromRGB(0, 0, 0)
+SplashOk.Text = "OK"
+SplashOk.TextSize = 28
+SplashOk.Font = Enum.Font.GothamBold
+SplashOk.Parent = SplashFrame
+
+local SpCorner = Instance.new("UICorner")
+SpCorner.CornerRadius = UDim.new(0, 10)
+SpCorner.Parent = SplashOk
+
+SplashOk.MouseEnter:Connect(function()
+    SplashOk.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
+end)
+SplashOk.MouseLeave:Connect(function()
+    SplashOk.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+end)
+
+-- ============================================
+-- MAIN UI (dibuat tapi disabled sampai OK diklik)
+-- ============================================
+if TargetGui:FindFirstChild("ClaraChat") then TargetGui.ClaraChat:Destroy() end
+if TargetGui:FindFirstChild("ClaraChat_Notifs") then TargetGui.ClaraChat_Notifs:Destroy() end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ClaraChat"
+ScreenGui.Parent = TargetGui
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Enabled = false
+
+local NotifGui = Instance.new("ScreenGui")
+NotifGui.Name = "ClaraChat_Notifs"
+NotifGui.Parent = TargetGui
+NotifGui.ResetOnSpawn = false
+
+-- Vertical toggle (CAT)
+local VerticalToggle = Instance.new("Frame")
+VerticalToggle.Size = UDim2.new(0, 54, 0, 160)
+VerticalToggle.Position = UDim2.new(0, 10, 0.4, -80)
+VerticalToggle.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+VerticalToggle.BackgroundTransparency = 0.4
+VerticalToggle.BorderSizePixel = 0
+VerticalToggle.Parent = ScreenGui
+
+local VTCorner = Instance.new("UICorner")
+VTCorner.CornerRadius = UDim.new(0, 12)
+VTCorner.Parent = VerticalToggle
+
+local VTStroke = Instance.new("UIStroke")
+VTStroke.Thickness = 1.5
+VTStroke.Color = Color3.fromRGB(80,80,90)
+VTStroke.Parent = VerticalToggle
+
+local TopIcon = Instance.new("ImageLabel")
+TopIcon.Size = UDim2.new(0, 32, 0, 32)
+TopIcon.Position = UDim2.new(0.5, -16, 0, 10)
+TopIcon.BackgroundTransparency = 1
+TopIcon.Image = "rbxassetid://6031763426"
+TopIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
+TopIcon.Parent = VerticalToggle
+
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Size = UDim2.new(1, 0, 1, -45)
+ToggleButton.Position = UDim2.new(0, 0, 0, 45)
+ToggleButton.BackgroundTransparency = 1
+ToggleButton.Text = "C\nL\nA\nR\nA"
+ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+ToggleButton.TextSize = 14
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.Parent = VerticalToggle
+
+-- Main frame
+local MainFrame = Instance.new("CanvasGroup")
+MainFrame.Size = UDim2.new(0, 460, 0, 380)
+MainFrame.Position = UDim2.new(0.5, -230, 0.4, -190)
+MainFrame.BackgroundColor3 = DarkBG
+MainFrame.GroupTransparency = 0
+MainFrame.BorderSizePixel = 0
+MainFrame.Parent = ScreenGui
+
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 16)
+MainCorner.Parent = MainFrame
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Thickness = 2
+MainStroke.Color = CurrentThemeColor
+MainStroke.Parent = MainFrame
+
+-- Make draggable
+local dragging, dragInput, dragStart, startPos
+MainFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+MainFrame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+-- Toggle
+local function toggleMenu()
+    if not IsFullyLoaded then return end
+    uiToggled = not uiToggled
+    local sfx = Instance.new("Sound")
+    sfx.SoundId = TOGGLE_SOUND_ID
+    sfx.Volume = 0.8
+    sfx.Parent = MainFrame
+    sfx:Play()
+    Debris:AddItem(sfx, 2)
+    if uiToggled then
+        MainFrame.Visible = true
+        TweenService:Create(MainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {GroupTransparency = 0}):Play()
+    else
+        local fadeTween = TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {GroupTransparency = 1})
+        fadeTween:Play()
+        fadeTween.Completed:Connect(function()
+            if not uiToggled then MainFrame.Visible = false end
+        end)
+    end
+end
+
+ToggleButton.Activated:Connect(toggleMenu)
+UserInputService.InputBegan:Connect(function(i, gp)
+    if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
+end)
+
+-- Header
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, 0, 0, 45)
+Header.BackgroundTransparency = 1
+Header.ZIndex = 3
+Header.Parent = MainFrame
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(0.4, 0, 1, 0)
+Title.Position = UDim2.new(0, 8, 0, 0)
+Title.BackgroundTransparency = 1
+Title.Text = "CLARA CHAT"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 13
+Title.Font = Enum.Font.GothamBold
+Title.TextXAlignment = Enum.TextXAlignment.Left
+Title.ZIndex = 3
+Title.Parent = Header
+
+local TabContainer = Instance.new("Frame")
+TabContainer.Size = UDim2.new(0, 200, 0, 30)
+TabContainer.Position = UDim2.new(1, -210, 0, 7)
+TabContainer.BackgroundColor3 = SecondaryBG
+TabContainer.ZIndex = 3
+TabContainer.Parent = Header
+
+local TCInfo = Instance.new("UICorner")
+TCInfo.CornerRadius = UDim.new(0,8)
+TCInfo.Parent = TabContainer
+
+local ChatTabBtn = Instance.new("TextButton")
+ChatTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
+ChatTabBtn.BackgroundTransparency = 1
+ChatTabBtn.Text = "CHAT"
+ChatTabBtn.TextColor3 = CurrentThemeColor
+ChatTabBtn.Font = Enum.Font.GothamBold
+ChatTabBtn.TextSize = 10
+ChatTabBtn.ZIndex = 50
+ChatTabBtn.Parent = TabContainer
+
+local SettingsTabBtn = Instance.new("TextButton")
+SettingsTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
+SettingsTabBtn.Position = UDim2.new(0.5, 0, 0, 0)
+SettingsTabBtn.BackgroundTransparency = 1
+SettingsTabBtn.Text = "SETTINGS"
+SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+SettingsTabBtn.Font = Enum.Font.GothamBold
+SettingsTabBtn.TextSize = 10
+SettingsTabBtn.ZIndex = 50
+SettingsTabBtn.Parent = TabContainer
+
+-- ============================================
+-- CHAT TAB
+-- ============================================
+local ChatContentFrame = Instance.new("Frame", MainFrame)
+ChatContentFrame.Size = UDim2.new(1, 0, 1, -45)
+ChatContentFrame.Position = UDim2.new(0, 0, 0, 45)
+ChatContentFrame.BackgroundTransparency = 1
+
+local ChatDisplay = Instance.new("ScrollingFrame")
+ChatDisplay.Size = UDim2.new(1, -30, 1, -110)
+ChatDisplay.Position = UDim2.new(0, 15, 0, 5)
+ChatDisplay.BackgroundTransparency = 1
+ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, 0)
+ChatDisplay.ScrollBarThickness = 2
+ChatDisplay.ZIndex = 2
+ChatDisplay.Parent = ChatContentFrame
+
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Padding = UDim.new(0, 8)
+UIListLayout.Parent = ChatDisplay
+
+-- Sticker panel (disederhanakan, 30 sticker)
+local StickerPanel = Instance.new("Frame")
+StickerPanel.Size = UDim2.new(1, -30, 0, 180)
+StickerPanel.Position = UDim2.new(0, 15, 1, 10)
+StickerPanel.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+StickerPanel.Visible = false
+StickerPanel.ClipsDescendants = true
+StickerPanel.ZIndex = 10
+StickerPanel.Parent = ChatContentFrame
+
+local SPCorn = Instance.new("UICorner")
+SPCorn.CornerRadius = UDim.new(0, 10)
+SPCorn.Parent = StickerPanel
+
+local SPStroke = Instance.new("UIStroke")
+SPStroke.Thickness = 1.5
+SPStroke.Color = CurrentThemeColor
+SPStroke.Parent = StickerPanel
+
+local PanelHeaderTitle = Instance.new("TextLabel")
+PanelHeaderTitle.Size = UDim2.new(1, 0, 0, 28)
+PanelHeaderTitle.BackgroundTransparency = 1
+PanelHeaderTitle.Text = "STICKERS"
+PanelHeaderTitle.Font = Enum.Font.GothamBold
+PanelHeaderTitle.TextColor3 = Color3.fromRGB(180, 180, 190)
+PanelHeaderTitle.TextSize = 11
+PanelHeaderTitle.ZIndex = 11
+PanelHeaderTitle.Parent = StickerPanel
+
+local StickerScroller = Instance.new("ScrollingFrame")
+StickerScroller.Size = UDim2.new(1, -10, 1, -32)
+StickerScroller.Position = UDim2.new(0, 5, 0, 28)
+StickerScroller.BackgroundTransparency = 1
+StickerScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
+StickerScroller.ScrollBarThickness = 4
+StickerScroller.ZIndex = 11
+StickerScroller.Parent = StickerPanel
+
+local StickerLayout = Instance.new("UIGridLayout")
+StickerLayout.CellSize = UDim2.new(0, 85, 0, 85)
+StickerLayout.CellPadding = UDim2.new(0, 15, 0, 15)
+StickerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+StickerLayout.Parent = StickerScroller
+
+local StickerIDs = {
+    "rbxthumb://type=Asset&id=126155452969559&w=420&h=420",
+    "rbxthumb://type=Asset&id=76528918733148&w=420&h=420",
+    "rbxthumb://type=Asset&id=139746534721570&w=420&h=420",
+    "rbxthumb://type=Asset&id=107882158860216&w=420&h=420",
+    "rbxthumb://type=Asset&id=99467189295335&w=420&h=420",
+    "rbxthumb://type=Asset&id=114738142020573&w=420&h=420",
+    "rbxthumb://type=Asset&id=100644268219896&w=420&h=420",
+    "rbxthumb://type=Asset&id=82732486060449&w=420&h=420",
+    "rbxthumb://type=Asset&id=84345768144066&w=420&h=420",
+    "rbxthumb://type=Asset&id=85611228914039&w=420&h=420",
+    "rbxthumb://type=Asset&id=126857592936719&w=420&h=420",
+    "rbxthumb://type=Asset&id=106945724992072&w=420&h=420",
+    "rbxthumb://type=Asset&id=102454731178873&w=420&h=420",
+}
+
+for i, stickerID in ipairs(StickerIDs) do
+    local StkBtn = Instance.new("ImageButton")
+    StkBtn.Image = stickerID
+    StkBtn.BackgroundColor3 = SecondaryBG
+    StkBtn.ImageColor3 = Color3.fromRGB(255, 255, 255)
+    StkBtn.ScaleType = Enum.ScaleType.Fit
+    StkBtn.ZIndex = 50
+    StkBtn.Parent = StickerLayout.Parent
+    local SBCorn = Instance.new("UICorner")
+    SBCorn.CornerRadius = UDim.new(0, 6)
+    SBCorn.Parent = StkBtn
+    StkBtn.Activated:Connect(function()
+        StickerPanel.Visible = false
+        StickerPanel.Position = UDim2.new(0, 15, 1, 10)
+        sendMessage(stickerID)
+    end)
+end
+
+task.delay(0.1, function()
+    StickerScroller.CanvasSize = UDim2.new(0, 0, 0, StickerLayout.AbsoluteContentSize.Y + 15)
+end)
+
+local InputBar = Instance.new("Frame")
+InputBar.Size = UDim2.new(1, -30, 0, 42)
+InputBar.Position = UDim2.new(0, 15, 1, -52)
+InputBar.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+InputBar.ZIndex = 3
+InputBar.Parent = ChatContentFrame
+
+local InputCorner = Instance.new("UICorner")
+InputCorner.CornerRadius = UDim.new(0, 20)
+InputCorner.Parent = InputBar
+
+local InputStroke = Instance.new("UIStroke")
+InputStroke.Thickness = 1.5
+InputStroke.Color = CurrentThemeColor
+InputStroke.Parent = InputBar
+
+local ImageMenuBtn = Instance.new("TextButton")
+ImageMenuBtn.Size = UDim2.new(0, 32, 0, 32)
+ImageMenuBtn.Position = UDim2.new(0, 6, 0, 5)
+ImageMenuBtn.BackgroundTransparency = 1
+ImageMenuBtn.Text = "📁"
+ImageMenuBtn.TextSize = 16
+ImageMenuBtn.ZIndex = 50
+ImageMenuBtn.Parent = InputBar
+
+local TextBox = Instance.new("TextBox")
+TextBox.Size = UDim2.new(1, -110, 1, 0)
+TextBox.Position = UDim2.new(0, 45, 0, 0)
+TextBox.BackgroundTransparency = 1
+TextBox.PlaceholderText = "Ketik pesan... (/help)"
+TextBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+TextBox.Text = ""
+TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+TextBox.Font = Enum.Font.Gotham
+TextBox.TextSize = 13
+TextBox.TextXAlignment = Enum.TextXAlignment.Left
+TextBox.ZIndex = 3
+TextBox.Parent = InputBar
+
+local SendBtn = Instance.new("TextButton")
+SendBtn.Size = UDim2.new(0, 32, 0, 32)
+SendBtn.Position = UDim2.new(1, -38, 0, 5)
+SendBtn.BackgroundColor3 = CurrentThemeColor
+SendBtn.Text = "↑"
+SendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SendBtn.Font = Enum.Font.GothamBold
+SendBtn.TextSize = 16
+SendBtn.ZIndex = 50
+SendBtn.Parent = InputBar
+
+local SendCorner = Instance.new("UICorner")
+SendCorner.CornerRadius = UDim.new(1, 0)
+SendCorner.Parent = SendBtn
+
+local StickerOpened = false
+ImageMenuBtn.Activated:Connect(function()
+    if not StickerOpened then
+        StickerOpened = true
+        StickerPanel.Visible = true
+        StickerPanel.Position = UDim2.new(0, 15, 1, 10)
+        TweenService:Create(StickerPanel, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+            Position = UDim2.new(0, 15, 1, -238)
+        }):Play()
+    else
+        StickerOpened = false
+        local closeTween = TweenService:Create(StickerPanel, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+            Position = UDim2.new(0, 15, 1, 10)
+        })
+        closeTween:Play()
+        closeTween.Completed:Connect(function()
+            if not StickerOpened then StickerPanel.Visible = false end
+        end)
+    end
+end)
+
+-- ============================================
+-- SETTINGS TAB
+-- ============================================
+local SettingsContentFrame = Instance.new("Frame", MainFrame)
+SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
+SettingsContentFrame.Position = UDim2.new(0, 0, 0, 45)
+SettingsContentFrame.BackgroundTransparency = 1
+SettingsContentFrame.Visible = false
+
+local SetTitle = Instance.new("TextLabel")
+SetTitle.Size = UDim2.new(1, -30, 0, 25)
+SetTitle.Position = UDim2.new(0, 15, 0, 15)
+SetTitle.BackgroundTransparency = 1
+SetTitle.Text = "CHAT AS (nama tampilan di chat custom)"
+SetTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
+SetTitle.Font = Enum.Font.GothamBold
+SetTitle.TextSize = 12
+SetTitle.TextXAlignment = Enum.TextXAlignment.Left
+SetTitle.Parent = SettingsContentFrame
+
+-- Dropdown (pakai ScrollingFrame list + tombol)
+local DropdownBtn = Instance.new("TextButton")
+DropdownBtn.Size = UDim2.new(1, -30, 0, 38)
+DropdownBtn.Position = UDim2.new(0, 15, 0, 45)
+DropdownBtn.BackgroundColor3 = SecondaryBG
+DropdownBtn.Text = "  " .. ChatAsName .. "  ▼"
+DropdownBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+DropdownBtn.Font = Enum.Font.GothamBold
+DropdownBtn.TextSize = 12
+DropdownBtn.TextXAlignment = Enum.TextXAlignment.Left
+DropdownBtn.Parent = SettingsContentFrame
+
+local DBCorner = Instance.new("UICorner")
+DBCorner.CornerRadius = UDim.new(0, 8)
+DBCorner.Parent = DropdownBtn
+
+local DBStroke = Instance.new("UIStroke")
+DBStroke.Thickness = 1.5
+DBStroke.Color = CurrentThemeColor
+DBStroke.Parent = DropdownBtn
+
+local DropdownList = Instance.new("ScrollingFrame")
+DropdownList.Size = UDim2.new(1, -30, 0, 150)
+DropdownList.Position = UDim2.new(0, 15, 0, 88)
+DropdownList.BackgroundColor3 = SecondaryBG
+DropdownList.BorderSizePixel = 0
+DropdownList.Visible = false
+DropdownList.ZIndex = 20
+DropdownList.CanvasSize = UDim2.new(0, 0, 0, 0)
+DropdownList.ScrollBarThickness = 3
+DropdownList.Parent = SettingsContentFrame
+
+local DLCorner = Instance.new("UICorner")
+DLCorner.CornerRadius = UDim.new(0, 8)
+DLCorner.Parent = DropdownList
+
+local DLStroke = Instance.new("UIStroke")
+DLStroke.Thickness = 1.5
+DLStroke.Color = CurrentThemeColor
+DLStroke.Parent = DropdownList
+
+local DLList = Instance.new("UIListLayout")
+DLList.SortOrder = Enum.SortOrder.LayoutOrder
+DLList.Padding = UDim.new(0, 2)
+DLList.Parent = DropdownList
+
+local function selectChatAs(name)
+    ChatAsName = name
+    DropdownBtn.Text = "  " .. name .. "  ▼"
+    DropdownList.Visible = false
+    -- simpan untuk notifikasi
+end
+
+for i, name in ipairs(RegistryNames) do
+    local Item = Instance.new("TextButton")
+    Item.Size = UDim2.new(1, 0, 0, 30)
+    Item.BackgroundColor3 = SecondaryBG
+    Item.BackgroundTransparency = 1
+    Item.Text = "  " .. name
+    Item.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Item.Font = Enum.Font.Gotham
+    Item.TextSize = 11
+    Item.TextXAlignment = Enum.TextXAlignment.Left
+    Item.ZIndex = 21
+    Item.Parent = DropdownList
+    Item.Activated:Connect(function()
+        selectChatAs(name)
+    end)
+end
+
+task.delay(0.1, function()
+    DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
+end)
+
+DropdownBtn.Activated:Connect(function()
+    DropdownList.Visible = not DropdownList.Visible
+end)
+
+-- Manual input
+local ManualTitle = Instance.new("TextLabel")
+ManualTitle.Size = UDim2.new(1, -30, 0, 20)
+ManualTitle.Position = UDim2.new(0, 15, 0, 248)
+ManualTitle.BackgroundTransparency = 1
+ManualTitle.Text = "Atau ketik manual:"
+ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
+ManualTitle.Font = Enum.Font.Gotham
+ManualTitle.TextSize = 11
+ManualTitle.TextXAlignment = Enum.TextXAlignment.Left
+ManualTitle.Parent = SettingsContentFrame
+
+local ManualInput = Instance.new("TextBox")
+ManualInput.Size = UDim2.new(1, -130, 0, 34)
+ManualInput.Position = UDim2.new(0, 15, 0, 270)
+ManualInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+ManualInput.PlaceholderText = "Ketik nama custom..."
+ManualInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+ManualInput.Text = ""
+ManualInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+ManualInput.Font = Enum.Font.Gotham
+ManualInput.TextSize = 12
+ManualInput.Parent = SettingsContentFrame
+
+local MICorner = Instance.new("UICorner")
+MICorner.CornerRadius = UDim.new(0, 8)
+MICorner.Parent = ManualInput
+
+local MIStroke = Instance.new("UIStroke")
+MIStroke.Thickness = 1.5
+MIStroke.Color = CurrentThemeColor
+MIStroke.Parent = ManualInput
+
+local SaveManualBtn = Instance.new("TextButton")
+SaveManualBtn.Size = UDim2.new(0, 100, 0, 34)
+SaveManualBtn.Position = UDim2.new(1, -115, 0, 270)
+SaveManualBtn.BackgroundColor3 = CurrentThemeColor
+SaveManualBtn.Text = "Simpan"
+SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SaveManualBtn.Font = Enum.Font.GothamBold
+SaveManualBtn.TextSize = 12
+SaveManualBtn.Parent = SettingsContentFrame
+
+local SMCorner = Instance.new("UICorner")
+SMCorner.CornerRadius = UDim.new(0, 8)
+SMCorner.Parent = SaveManualBtn
+
+SaveManualBtn.Activated:Connect(function()
+    if ManualInput.Text ~= "" then
+        selectChatAs(ManualInput.Text)
+        ManualInput.Text = ""
+    end
+end)
+
+-- Info
+local InfoLabel = Instance.new("TextLabel")
+InfoLabel.Size = UDim2.new(1, -30, 0, 40)
+InfoLabel.Position = UDim2.new(0, 15, 1, -55)
+InfoLabel.BackgroundTransparency = 1
+InfoLabel.Text = "Catatan: \"Chat as\" hanya mengubah nama tampilan di chat custom ini.\nBukan identitas Roblox kamu. Jangan pakai untuk impersonate."
+InfoLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
+InfoLabel.Font = Enum.Font.Gotham
+InfoLabel.TextSize = 9
+InfoLabel.TextWrapped = true
+InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
+InfoLabel.Parent = SettingsContentFrame
+
+-- ============================================
+-- UTILITIES: MESSAGE UI
+-- ============================================
+local function addMessageToUI(sender, text, userId, isSystem)
+    sender = (sender and sender ~= "") and sender or "User"
+    text = text or ""
+    local MsgFrame = Instance.new("Frame")
+    MsgFrame.Size = UDim2.new(1, 0, 0, 0)
+    MsgFrame.AutomaticSize = Enum.AutomaticSize.Y
+    MsgFrame.BackgroundTransparency = 1
+    MsgFrame.ZIndex = 2
+    MsgFrame.Parent = ChatDisplay
+
+    local Padding = Instance.new("UIPadding")
+    Padding.PaddingLeft = UDim.new(0, 10)
+    Padding.Parent = MsgFrame
+
+    if isSystem then
+        MsgFrame.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
+        MsgFrame.BackgroundTransparency = 0.5
+        local c = Instance.new("UICorner")
+        c.CornerRadius = UDim.new(0,6)
+        c.Parent = MsgFrame
+        local Label = Instance.new("TextLabel")
+        Label.Size = UDim2.new(1, 0, 1, 0)
+        Label.AutomaticSize = Enum.AutomaticSize.Y
+        Label.BackgroundTransparency = 1
+        Label.TextSize = 11
+        Label.Font = Enum.Font.GothamMedium
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.TextWrapped = true
+        Label.RichText = true
+        Label.TextColor3 = CurrentThemeColor
+        Label.Text = text
+        Label.Parent = MsgFrame
+    else
+        local Label = Instance.new("TextLabel")
+        Label.Size = UDim2.new(1, 0, 0, 16)
+        Label.BackgroundTransparency = 1
+        Label.TextSize = 13
+        Label.Font = Enum.Font.GothamMedium
+        Label.TextXAlignment = Enum.TextXAlignment.Left
+        Label.RichText = true
+        Label.ZIndex = 2
+        Label.Parent = MsgFrame
+        Label.Text = '<font color="#FFFFFF"><b>' .. sender .. '</b></font>:'
+
+        local isImage = string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset")
+        if isImage then
+            local Img = Instance.new("ImageLabel")
+            Img.Size = UDim2.new(0, 110, 0, 110)
+            Img.Position = UDim2.new(0, 0, 0, 20)
+            Img.BackgroundColor3 = SecondaryBG
+            Img.Image = text
+            Img.ScaleType = Enum.ScaleType.Fit
+            Img.Parent = MsgFrame
+            local IC = Instance.new("UICorner")
+            IC.CornerRadius = UDim.new(0, 8)
+            IC.Parent = Img
+            local Sp = Instance.new("Frame")
+            Sp.Size = UDim2.new(1,0,0,135)
+            Sp.BackgroundTransparency = 1
+            Sp.Parent = MsgFrame
+        else
+            local TB = Instance.new("TextLabel")
+            TB.Size = UDim2.new(1, 0, 0, 0)
+            TB.Position = UDim2.new(0,0,0,20)
+            TB.AutomaticSize = Enum.AutomaticSize.Y
+            TB.BackgroundTransparency = 1
+            TB.TextSize = 13
+            TB.Font = Enum.Font.Gotham
+            TB.TextColor3 = Color3.fromRGB(255,255,255)
+            TB.TextXAlignment = Enum.TextXAlignment.Left
+            TB.TextWrapped = true
+            TB.Text = text
+            TB.Parent = MsgFrame
+            local Sp = Instance.new("Frame")
+            Sp.Size = UDim2.new(1,0,0,22)
+            Sp.AutomaticSize = Enum.AutomaticSize.Y
+            Sp.BackgroundTransparency = 1
+            Sp.Parent = MsgFrame
+        end
+    end
+end
+
+UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 45)
+end)
+
+-- ============================================
+-- SEND MESSAGE
+-- ============================================
+local function sendMessage(message, isSystemMsg)
+    if not message or message == "" or string.gsub(message, " ", "") == "" then return end
+
+    if not isSystemMsg then
+        if (tick() - LastMessageTime) < MESSAGE_COOLDOWN then
+            addMessageToUI(nil, "⚠️ Slow down! Anti-spam aktif.", nil, true)
+            return
+        end
+        LastMessageTime = tick()
+    end
+
+    if string.lower(message) == "/help" then
+        TextBox.Text = ""
+        addMessageToUI(nil, "Support: hubungi pembuat script asli.", nil, true)
+        return
+    end
+
+    local msgId = "msg_" .. tostring(UserId) .. "_" .. tostring(math.floor(tick() * 10000))
+    renderedMessageIds[msgId] = true
+
+    if isSystemMsg then
+        addMessageToUI(nil, message, nil, true)
+    else
+        -- PAKAI ChatAsName, BUKAN nama Roblox asli
+        addMessageToUI(ChatAsName, message, UserId, false)
+    end
+    TextBox.Text = ""
+
+    local payload = HttpService:JSONEncode({
+        Sender = isSystemMsg and "SYSTEM" or ChatAsName,
+        Text = message,
+        Timestamp = os.time(),
+        UserId = isSystemMsg and 0 or UserId,
+        IsSystem = isSystemMsg or false
+    })
+
+    task.spawn(function()
+        pcall(function()
+            local putUrl = string.gsub(FirebaseURL, ".json", "/" .. msgId .. ".json")
+            request_func({
+                Url = putUrl,
+                Method = "PUT",
+                Headers = {["Content-Type"] = "application/json"},
+                Body = payload
+            })
+        end)
+    end)
+end
+
+-- ============================================
+-- TAB SWITCHING
+-- ============================================
+local function SwitchTab(tab)
+    ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
+    SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
+    ChatContentFrame.Visible = (tab == "Chat")
+    SettingsContentFrame.Visible = (tab == "Settings")
+end
+
+ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
+SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
+
+SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
+TextBox.FocusLost:Connect(function(enterPressed)
+    if enterPressed then sendMessage(TextBox.Text) end
+end)
+
+-- ============================================
+-- SPLASH OK → AKTIFKAN CHAT & MULAI POLLING
+-- ============================================
+local function startChatSystem()
+    SplashGui:Destroy()
+    ScreenGui.Enabled = true
+    IsFullyLoaded = true
+
+    -- TIDAK ADA broadcastJoinMessage() di sini
+
+    task.spawn(function()
+        while task.wait(1.5) do
+            if not ScreenGui or not ScreenGui.Parent then break end
+            pcall(function()
+                local response = request_func({Url = FirebaseURL, Method = "GET"})
+                if response and response.StatusCode == 200 and response.Body ~= "null" then
+                    local data = HttpService:JSONDecode(response.Body)
+                    if data then
+                        for msgId, msgObj in pairs(data) do
+                            if not renderedMessageIds[msgId] then
+                                renderedMessageIds[msgId] = true
+                                local msgTimestamp = msgObj.Timestamp or 0
+                                if msgTimestamp >= ScriptStartTime then
+                                    addMessageToUI(msgObj.Sender, msgObj.Text, msgObj.UserId, msgObj.IsSystem)
+                                end
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end)
+end
+
+SplashOk.MouseButton1Click:Connect(startChatSystem)
