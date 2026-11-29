@@ -1,11 +1,11 @@
 --[[
-    CLARA CHAT + OVERHEAD BUBBLE + AUTO-SCROLL
+    CLARA CHAT — SPOOF BY NAME
     - Splash: "ClaraMyUwuu💋"
     - Tab: CHAT + SETTINGS
-    - Chat as selector (default LORD ARIEF HACKER GOD)
-    - Overhead bubble di atas kepala saat chat (hanya player di server sama)
-    - Auto-scroll ke bawah setiap pesan baru
-    - Firebase: riserchat-b8295
+    - Selector: nama pemain di server (auto-refresh join/leave)
+    - Kirim chat: Sender = nama yang dipilih → Firebase
+    - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
+    - Notif popup + auto-scroll
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -39,16 +39,31 @@ local MESSAGE_COOLDOWN = 1.5
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
 
-local ChatAsName = "LORD ARIEF HACKER GOD"
+-- ============================================
+-- SPOOF STATE (by NAME)
+-- ============================================
+local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
+local SpoofUserId = LocalPlayer.UserId -- untuk avatar di panel
 
-local RegistryNames = {
-    "LORD ARIEF HACKER GOD",
-    "4rnav_1xkzZ", "SASUKE", "Quitted_Pinki", "MAF1AxBOSSxVIRAAT",
-    "KAIZO", "AARAV", "MAF1AxPxM_JAYDEV", "BxD_ZeNit", "NOT_ROLEX",
-    "IshaxannXD", "EGOxMAF1A_NOAH", "R3FL3XxCREATOR_SAM", "Legend",
-    "GOKU", "DADA", "SIGMA", "AIZEN", "ANSHH", "KING",
-    "BADMOSH", "Youtuber", "BATMAN", "ERROR", "MYSTICAL",
-}
+local Registry = {}
+
+local function refreshPlayerRegistry()
+    Registry = {}
+    table.insert(Registry, {
+        Name = LocalPlayer.DisplayName or LocalPlayer.Name,
+        Id = LocalPlayer.UserId,
+    })
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            table.insert(Registry, {
+                Name = plr.DisplayName or plr.Name,
+                Id = plr.UserId,
+            })
+        end
+    end
+end
+
+refreshPlayerRegistry()
 
 local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
 if not request_func then
@@ -65,7 +80,7 @@ if not request_func then
 end
 
 -- ============================================
--- SPLASH SCREEN
+-- SPLASH
 -- ============================================
 local SplashGui = Instance.new("ScreenGui")
 SplashGui.Name = "ClaraSplash"
@@ -113,13 +128,6 @@ SplashOk.Parent = SplashFrame
 local SpCorner = Instance.new("UICorner")
 SpCorner.CornerRadius = UDim.new(0, 10)
 SpCorner.Parent = SplashOk
-
-SplashOk.MouseEnter:Connect(function()
-    SplashOk.BackgroundColor3 = Color3.fromRGB(200, 200, 200)
-end)
-SplashOk.MouseLeave:Connect(function()
-    SplashOk.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-end)
 
 -- ============================================
 -- MAIN UI
@@ -482,7 +490,7 @@ local SetTitle = Instance.new("TextLabel")
 SetTitle.Size = UDim2.new(1, -30, 0, 25)
 SetTitle.Position = UDim2.new(0, 15, 0, 15)
 SetTitle.BackgroundTransparency = 1
-SetTitle.Text = "CHAT AS (nama tampilan di chat custom)"
+SetTitle.Text = "CHAT AS (pilih nama pemain di server)"
 SetTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 SetTitle.Font = Enum.Font.GothamBold
 SetTitle.TextSize = 12
@@ -534,68 +542,92 @@ DLList.SortOrder = Enum.SortOrder.LayoutOrder
 DLList.Padding = UDim.new(0, 2)
 DLList.Parent = DropdownList
 
-local function selectChatAs(name)
+local function selectChatAs(name, id)
     ChatAsName = name
+    SpoofUserId = id or UserId
     DropdownBtn.Text = "  " .. name .. "  ▼"
     DropdownList.Visible = false
 end
 
-for i, name in ipairs(RegistryNames) do
-    local Item = Instance.new("TextButton")
-    Item.Size = UDim2.new(1, 0, 0, 30)
-    Item.BackgroundColor3 = SecondaryBG
-    Item.BackgroundTransparency = 1
-    Item.Text = "  " .. name
-    Item.TextColor3 = Color3.fromRGB(255, 255, 255)
-    Item.Font = Enum.Font.Gotham
-    Item.TextSize = 11
-    Item.TextXAlignment = Enum.TextXAlignment.Left
-    Item.ZIndex = 21
-    Item.Parent = DropdownList
-    Item.Activated:Connect(function()
-        selectChatAs(name)
+local function rebuildDropdown()
+    for _, child in ipairs(DropdownList:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+
+    refreshPlayerRegistry()
+
+    for i, entry in ipairs(Registry) do
+        local Item = Instance.new("TextButton")
+        Item.Size = UDim2.new(1, 0, 0, 30)
+        Item.BackgroundColor3 = SecondaryBG
+        Item.BackgroundTransparency = 1
+        Item.Text = "  " .. entry.Name
+        Item.TextColor3 = Color3.fromRGB(255, 255, 255)
+        Item.Font = Enum.Font.Gotham
+        Item.TextSize = 11
+        Item.TextXAlignment = Enum.TextXAlignment.Left
+        Item.ZIndex = 21
+        Item.Parent = DropdownList
+        Item.Activated:Connect(function()
+            selectChatAs(entry.Name, entry.Id)
+        end)
+    end
+
+    task.delay(0.1, function()
+        DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
     end)
 end
 
-task.delay(0.1, function()
-    DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
-end)
+rebuildDropdown()
 
 DropdownBtn.Activated:Connect(function()
     DropdownList.Visible = not DropdownList.Visible
+    if DropdownList.Visible then
+        rebuildDropdown()
+    end
 end)
 
+Players.PlayerAdded:Connect(function()
+    task.wait(0.5)
+    rebuildDropdown()
+end)
+Players.PlayerRemoving:Connect(function()
+    task.wait(0.3)
+    rebuildDropdown()
+end)
+
+-- Manual input: nama bebas (buat spoof orang luar server — overhead fallback ke kepala kamu)
 local ManualTitle = Instance.new("TextLabel")
 ManualTitle.Size = UDim2.new(1, -30, 0, 20)
 ManualTitle.Position = UDim2.new(0, 15, 0, 248)
 ManualTitle.BackgroundTransparency = 1
-ManualTitle.Text = "Atau ketik manual:"
+ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
 ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
 ManualTitle.Font = Enum.Font.Gotham
 ManualTitle.TextSize = 11
 ManualTitle.TextXAlignment = Enum.TextXAlignment.Left
 ManualTitle.Parent = SettingsContentFrame
 
-local ManualInput = Instance.new("TextBox")
-ManualInput.Size = UDim2.new(1, -130, 0, 34)
-ManualInput.Position = UDim2.new(0, 15, 0, 270)
-ManualInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-ManualInput.PlaceholderText = "Ketik nama custom..."
-ManualInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-ManualInput.Text = ""
-ManualInput.TextColor3 = Color3.fromRGB(255, 255, 255)
-ManualInput.Font = Enum.Font.Gotham
-ManualInput.TextSize = 12
-ManualInput.Parent = SettingsContentFrame
+local ManualName = Instance.new("TextBox")
+ManualName.Size = UDim2.new(0.7, -10, 0, 34)
+ManualName.Position = UDim2.new(0, 15, 0, 270)
+ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+ManualName.PlaceholderText = "Nama palsu..."
+ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+ManualName.Text = ""
+ManualName.TextColor3 = Color3.fromRGB(255, 255, 255)
+ManualName.Font = Enum.Font.Gotham
+ManualName.TextSize = 12
+ManualName.Parent = SettingsContentFrame
 
-local MICorner = Instance.new("UICorner")
-MICorner.CornerRadius = UDim.new(0, 8)
-MICorner.Parent = ManualInput
+local MNCorner = Instance.new("UICorner")
+MNCorner.CornerRadius = UDim.new(0, 8)
+MNCorner.Parent = ManualName
 
-local MIStroke = Instance.new("UIStroke")
-MIStroke.Thickness = 1.5
-MIStroke.Color = CurrentThemeColor
-MIStroke.Parent = ManualInput
+local MNStroke = Instance.new("UIStroke")
+MNStroke.Thickness = 1.5
+MNStroke.Color = CurrentThemeColor
+MNStroke.Parent = ManualName
 
 local SaveManualBtn = Instance.new("TextButton")
 SaveManualBtn.Size = UDim2.new(0, 100, 0, 34)
@@ -612,9 +644,9 @@ SMCorner.CornerRadius = UDim.new(0, 8)
 SMCorner.Parent = SaveManualBtn
 
 SaveManualBtn.Activated:Connect(function()
-    if ManualInput.Text ~= "" then
-        selectChatAs(ManualInput.Text)
-        ManualInput.Text = ""
+    if ManualName.Text ~= "" then
+        selectChatAs(ManualName.Text, UserId) -- Id = UserId sendiri (avatar fallback)
+        ManualName.Text = ""
     end
 end)
 
@@ -622,7 +654,7 @@ local InfoLabel = Instance.new("TextLabel")
 InfoLabel.Size = UDim2.new(1, -30, 0, 40)
 InfoLabel.Position = UDim2.new(0, 15, 1, -55)
 InfoLabel.BackgroundTransparency = 1
-InfoLabel.Text = "Catatan: \"Chat as\" hanya mengubah nama tampilan di chat custom ini.\nBukan identitas Roblox kamu. Jangan pakai untuk impersonate."
+InfoLabel.Text = "Pilih nama pemain di server → chat dikirim dengan nama itu.\nPenerima script ini otomatis nampilin overhead bubble di kepala pemain tersebut."
 InfoLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
 InfoLabel.Font = Enum.Font.Gotham
 InfoLabel.TextSize = 9
@@ -631,11 +663,28 @@ InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
 InfoLabel.Parent = SettingsContentFrame
 
 -- ============================================
--- OVERHEAD BUBBLE
+-- OVERHEAD BUBBLE (by name)
 -- ============================================
-local function createOverheadBubble(player, text)
-    if not player or not player.Character then return end
-    local head = player.Character:FindFirstChild("Head")
+local function createOverheadBubble(displayName, text)
+    -- Cari player by name di server ini
+    local targetPlayer = Players:FindFirstChild(displayName)
+    if not targetPlayer then
+        -- Fallback: coba cari by DisplayName
+        for _, plr in ipairs(Players:GetPlayers()) do
+            if (plr.DisplayName or plr.Name) == displayName then
+                targetPlayer = plr
+                break
+            end
+        end
+    end
+
+    local head = nil
+    if targetPlayer and targetPlayer.Character then
+        head = targetPlayer.Character:FindFirstChild("Head")
+    end
+    if not head and LocalPlayer.Character then
+        head = LocalPlayer.Character:FindFirstChild("Head")
+    end
     if not head then return end
 
     if head:FindFirstChild("ClaraOverhead") then
@@ -644,7 +693,7 @@ local function createOverheadBubble(player, text)
 
     local bb = Instance.new("BillboardGui")
     bb.Name = "ClaraOverhead"
-    bb.Size = UDim2.new(0, 160, 0, 45)
+    bb.Size = UDim2.new(0, 180, 0, 50)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.5, 0)
@@ -665,25 +714,126 @@ local function createOverheadBubble(player, text)
     s.Color = CurrentThemeColor
     s.Parent = f
 
-    local l = Instance.new("TextLabel")
-    l.Size = UDim2.new(1, -10, 1, -10)
-    l.Position = UDim2.new(0, 5, 0, 5)
-    l.BackgroundTransparency = 1
-    l.Text = (string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset"))
-        and "[Sticker]" or text
-    l.TextColor3 = Color3.fromRGB(255, 255, 255)
-    l.Font = Enum.Font.GothamMedium
-    l.TextSize = 11
-    l.TextWrapped = true
-    l.Parent = f
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.Size = UDim2.new(1, -10, 0, 18)
+    nameLbl.Position = UDim2.new(0, 5, 0, 3)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = displayName
+    nameLbl.TextColor3 = CurrentThemeColor
+    nameLbl.Font = Enum.Font.GothamBold
+    nameLbl.TextSize = 10
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.Parent = f
 
-    task.delay(4.5, function()
+    local msgLbl = Instance.new("TextLabel")
+    msgLbl.Size = UDim2.new(1, -10, 0, 24)
+    msgLbl.Position = UDim2.new(0, 5, 0, 20)
+    msgLbl.BackgroundTransparency = 1
+    msgLbl.Text = (string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset"))
+        and "[Sticker]" or text
+    msgLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    msgLbl.Font = Enum.Font.Gotham
+    msgLbl.TextSize = 10
+    msgLbl.TextWrapped = true
+    msgLbl.TextXAlignment = Enum.TextXAlignment.Left
+    msgLbl.Parent = f
+
+    task.delay(5, function()
         if bb and bb.Parent then bb:Destroy() end
     end)
 end
 
 -- ============================================
--- AUTO-SCROLL HELPER
+-- NOTIF POPUP
+-- ============================================
+local sendNotification = function(senderName, text, avatarId)
+    if NotifGui:FindFirstChild("CurrentNotif") then
+        NotifGui.CurrentNotif:Destroy()
+    end
+
+    local NotifGroup = Instance.new("CanvasGroup")
+    NotifGroup.Name = "CurrentNotif"
+    NotifGroup.Size = UDim2.new(0, 270, 0, 65)
+    NotifGroup.Position = UDim2.new(0, -300, 1, -100)
+    NotifGroup.BackgroundColor3 = DarkBG
+    NotifGroup.GroupTransparency = 1
+    NotifGroup.Parent = NotifGui
+
+    local NCorner = Instance.new("UICorner")
+    NCorner.CornerRadius = UDim.new(0, 12)
+    NCorner.Parent = NotifGroup
+
+    local NStroke = Instance.new("UIStroke")
+    NStroke.Thickness = 2
+    NStroke.Color = CurrentThemeColor
+    NStroke.Parent = NotifGroup
+
+    local NAvatar = Instance.new("ImageLabel")
+    NAvatar.Size = UDim2.new(0, 44, 0, 44)
+    NAvatar.Position = UDim2.new(0, 12, 0.5, -22)
+    NAvatar.BackgroundColor3 = SecondaryBG
+    NAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(avatarId or 0) .. "&w=48&h=48"
+    NAvatar.Parent = NotifGroup
+
+    local NACorner = Instance.new("UICorner")
+    NACorner.CornerRadius = UDim.new(1, 0)
+    NACorner.Parent = NAvatar
+
+    local NName = Instance.new("TextLabel")
+    NName.Size = UDim2.new(1, -75, 0, 18)
+    NName.Position = UDim2.new(0, 65, 0, 12)
+    NName.BackgroundTransparency = 1
+    NName.Text = senderName or "User"
+    NName.TextColor3 = CurrentThemeColor
+    NName.Font = Enum.Font.GothamBold
+    NName.TextSize = 13
+    NName.TextXAlignment = Enum.TextXAlignment.Left
+    NName.Parent = NotifGroup
+
+    local NText = Instance.new("TextLabel")
+    NText.Size = UDim2.new(1, -75, 0, 25)
+    NText.Position = UDim2.new(0, 65, 0, 28)
+    NText.BackgroundTransparency = 1
+    local preview = text or ""
+    if string.find(preview, "rbxassetid://") or string.find(preview, "rbxthumb://") or string.find(preview, "roblox.com/asset") then
+        preview = "Sent a sticker"
+    else
+        preview = "Message: " .. preview
+    end
+    if #preview > 30 then preview = string.sub(preview, 1, 27) .. "..." end
+    NText.Text = preview
+    NText.TextColor3 = Color3.fromRGB(255, 255, 255)
+    NText.Font = Enum.Font.Gotham
+    NText.TextSize = 11
+    NText.TextXAlignment = Enum.TextXAlignment.Left
+    NText.TextWrapped = true
+    NText.Parent = NotifGroup
+
+    local Sound = Instance.new("Sound")
+    Sound.SoundId = NOTIFICATION_SOUND_ID
+    Sound.Volume = 1
+    Sound.Parent = NotifGroup
+    Sound:Play()
+
+    TweenService:Create(NotifGroup, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        GroupTransparency = 0,
+        Position = UDim2.new(0, 15, 1, -100)
+    }):Play()
+
+    task.delay(4, function()
+        if NotifGroup and NotifGroup.Parent then
+            local fadeOut = TweenService:Create(NotifGroup, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+                GroupTransparency = 1,
+                Position = UDim2.new(0, -300, 1, -100)
+            })
+            fadeOut:Play()
+            fadeOut.Completed:Connect(function() NotifGroup:Destroy() end)
+        end
+    end)
+end
+
+-- ============================================
+-- AUTO-SCROLL
 -- ============================================
 local function updateChatScroll(forceScroll)
     local contentY = UIListLayout.AbsoluteContentSize.Y
@@ -710,9 +860,10 @@ end)
 -- ============================================
 -- MESSAGE UI
 -- ============================================
-local function addMessageToUI(sender, text, userId, isSystem)
+local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
     sender = (sender and sender ~= "") and sender or "User"
     text = text or ""
+
     local MsgFrame = Instance.new("Frame")
     MsgFrame.Size = UDim2.new(1, 0, 0, 0)
     MsgFrame.AutomaticSize = Enum.AutomaticSize.Y
@@ -721,16 +872,35 @@ local function addMessageToUI(sender, text, userId, isSystem)
     MsgFrame.Parent = ChatDisplay
 
     local Padding = Instance.new("UIPadding")
-    Padding.PaddingLeft = UDim.new(0, 10)
+    Padding.PaddingLeft = UDim.new(0, 35)
     Padding.Parent = MsgFrame
 
-    -- Overhead bubble: hanya kalau pengirim ada di server yang sama
-    if userId and not isSystem then
-        local matchPlr = Players:GetPlayerByUserId(userId)
-        if matchPlr then createOverheadBubble(matchPlr, text) end
+    -- Avatar kecil
+    if avatarId and not isSystem then
+        local MiniAvatar = Instance.new("ImageLabel")
+        MiniAvatar.Size = UDim2.new(0, 24, 0, 24)
+        MiniAvatar.Position = UDim2.new(0, -30, 0, 2)
+        MiniAvatar.BackgroundColor3 = SecondaryBG
+        MiniAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(avatarId) .. "&w=48&h=48"
+        MiniAvatar.ZIndex = 2
+        MiniAvatar.Parent = MsgFrame
+        local MACorner = Instance.new("UICorner")
+        MACorner.CornerRadius = UDim.new(1, 0)
+        MACorner.Parent = MiniAvatar
+    end
+
+    -- Overhead bubble: cari by name
+    if not isSystem then
+        createOverheadBubble(sender, text)
+    end
+
+    -- Notif (kalau bukan pesan sendiri)
+    if showNotif and not isSystem then
+        sendNotification(sender, text, avatarId)
     end
 
     if isSystem then
+        Padding.PaddingLeft = UDim.new(0, 10)
         MsgFrame.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
         MsgFrame.BackgroundTransparency = 0.5
         local c = Instance.new("UICorner")
@@ -797,19 +967,18 @@ local function addMessageToUI(sender, text, userId, isSystem)
         end
     end
 
-    -- Auto-scroll ke bawah setiap ada pesan baru
     task.defer(function() updateChatScroll(true) end)
 end
 
 -- ============================================
--- SEND MESSAGE
+-- SEND MESSAGE (Sender = nama yang dipilih)
 -- ============================================
 sendMessage = function(message, isSystemMsg)
     if not message or message == "" or string.gsub(message, " ", "") == "" then return end
 
     if not isSystemMsg then
         if (tick() - LastMessageTime) < MESSAGE_COOLDOWN then
-            addMessageToUI(nil, "⚠️ Slow down! Anti-spam aktif.", nil, true)
+            addMessageToUI(nil, "⚠️ Slow down! Anti-spam aktif.", nil, true, false)
             return
         end
         LastMessageTime = tick()
@@ -817,7 +986,7 @@ sendMessage = function(message, isSystemMsg)
 
     if string.lower(message) == "/help" then
         TextBox.Text = ""
-        addMessageToUI(nil, "Support: hubungi pembuat script asli.", nil, true)
+        addMessageToUI(nil, "Support: hubungi pembuat script asli.", nil, true, false)
         return
     end
 
@@ -825,17 +994,19 @@ sendMessage = function(message, isSystemMsg)
     renderedMessageIds[msgId] = true
 
     if isSystemMsg then
-        addMessageToUI(nil, message, nil, true)
+        addMessageToUI(nil, message, nil, true, false)
     else
-        addMessageToUI(ChatAsName, message, UserId, false)
+        -- Tampilkan lokal pakai ChatAsName + avatar SpoofUserId
+        addMessageToUI(ChatAsName, message, SpoofUserId, false, false)
     end
     TextBox.Text = ""
 
+    -- Payload: Sender = ChatAsName (nama), UserId = SpoofUserId (avatar)
     local payload = HttpService:JSONEncode({
         Sender = isSystemMsg and "SYSTEM" or ChatAsName,
         Text = message,
         Timestamp = os.time(),
-        UserId = isSystemMsg and 0 or UserId,
+        UserId = isSystemMsg and 0 or SpoofUserId,
         IsSystem = isSystemMsg or false
     })
 
@@ -871,7 +1042,7 @@ TextBox.FocusLost:Connect(function(enterPressed)
 end)
 
 -- ============================================
--- START
+-- START + POLLING
 -- ============================================
 local function startChatSystem()
     SplashGui:Destroy()
@@ -892,7 +1063,13 @@ local function startChatSystem()
                                 renderedMessageIds[msgId] = true
                                 local msgTimestamp = msgObj.Timestamp or 0
                                 if msgTimestamp >= ScriptStartTime then
-                                    addMessageToUI(msgObj.Sender, msgObj.Text, msgObj.UserId, msgObj.IsSystem)
+                                    addMessageToUI(
+                                        msgObj.Sender,
+                                        msgObj.Text,
+                                        msgObj.UserId,
+                                        msgObj.IsSystem,
+                                        true
+                                    )
                                 end
                             end
                         end
