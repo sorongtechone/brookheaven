@@ -1,11 +1,11 @@
 --[[
-    CLARA CHAT — Rewrite dari RISER RECHAT V63
-    - Splash: "ClaraMyUwuu💋" (rainbow, fullscreen, tombol OK)
-    - Menu: CHAT + SETTINGS saja
-    - Settings: "Chat as" selector (default LORD ARIEF HACKER GOD)
-    - Tanpa join broadcast
+    CLARA CHAT + OVERHEAD BUBBLE + AUTO-SCROLL
+    - Splash: "ClaraMyUwuu💋"
+    - Tab: CHAT + SETTINGS
+    - Chat as selector (default LORD ARIEF HACKER GOD)
+    - Overhead bubble di atas kepala saat chat (hanya player di server sama)
+    - Auto-scroll ke bawah setiap pesan baru
     - Firebase: riserchat-b8295
-    - FIX: UI langsung tampil setelah OK (ScreenGui.Enabled + IsFullyLoaded)
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -20,13 +20,11 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local UserId = LocalPlayer.UserId
 local ScriptStartTime = os.time()
 
--- SAFE TARGET GUI
 local TargetGui = CoreGui
 if not pcall(function() return CoreGui.Name end) then
     TargetGui = PlayerGui
 end
 
--- CONFIG
 local NOTIFICATION_SOUND_ID = "rbxassetid://131661992591924"
 local TOGGLE_SOUND_ID = "rbxassetid://12221967195"
 local CurrentThemeColor = Color3.fromRGB(255, 20, 147)
@@ -38,14 +36,11 @@ local uiToggled = true
 local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 
--- FIREBASE
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
 
--- CHAT AS STATE
 local ChatAsName = "LORD ARIEF HACKER GOD"
 
--- Registry nama
 local RegistryNames = {
     "LORD ARIEF HACKER GOD",
     "4rnav_1xkzZ", "SASUKE", "Quitted_Pinki", "MAF1AxBOSSxVIRAAT",
@@ -55,7 +50,6 @@ local RegistryNames = {
     "BADMOSH", "Youtuber", "BATMAN", "ERROR", "MYSTICAL",
 }
 
--- REQUEST HELPER
 local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
 if not request_func then
     request_func = function(options)
@@ -71,7 +65,7 @@ if not request_func then
 end
 
 -- ============================================
--- SPLASH SCREEN: ClaraMyUwuu💋
+-- SPLASH SCREEN
 -- ============================================
 local SplashGui = Instance.new("ScreenGui")
 SplashGui.Name = "ClaraSplash"
@@ -144,7 +138,6 @@ NotifGui.Name = "ClaraChat_Notifs"
 NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
 
--- Vertical toggle
 local VerticalToggle = Instance.new("Frame")
 VerticalToggle.Size = UDim2.new(0, 54, 0, 160)
 VerticalToggle.Position = UDim2.new(0, 10, 0.4, -80)
@@ -180,7 +173,6 @@ ToggleButton.TextSize = 14
 ToggleButton.Font = Enum.Font.GothamBold
 ToggleButton.Parent = VerticalToggle
 
--- Main frame
 local MainFrame = Instance.new("CanvasGroup")
 MainFrame.Size = UDim2.new(0, 460, 0, 380)
 MainFrame.Position = UDim2.new(0.5, -230, 0.4, -190)
@@ -198,7 +190,6 @@ MainStroke.Thickness = 2
 MainStroke.Color = CurrentThemeColor
 MainStroke.Parent = MainFrame
 
--- Draggable
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -222,7 +213,6 @@ UserInputService.InputChanged:Connect(function(input)
     end
 end)
 
--- Toggle
 local function toggleMenu()
     if not IsFullyLoaded then return end
     uiToggled = not uiToggled
@@ -249,7 +239,6 @@ UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
 
--- Header
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, 0, 0, 45)
 Header.BackgroundTransparency = 1
@@ -322,7 +311,6 @@ UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 UIListLayout.Padding = UDim.new(0, 8)
 UIListLayout.Parent = ChatDisplay
 
--- Sticker panel
 local StickerPanel = Instance.new("Frame")
 StickerPanel.Size = UDim2.new(1, -30, 0, 180)
 StickerPanel.Position = UDim2.new(0, 15, 1, 10)
@@ -382,7 +370,6 @@ local StickerIDs = {
     "rbxthumb://type=Asset&id=102454731178873&w=420&h=420",
 }
 
--- Forward declaration
 local sendMessage
 
 for i, stickerID in ipairs(StickerIDs) do
@@ -578,7 +565,6 @@ DropdownBtn.Activated:Connect(function()
     DropdownList.Visible = not DropdownList.Visible
 end)
 
--- Manual input
 local ManualTitle = Instance.new("TextLabel")
 ManualTitle.Size = UDim2.new(1, -30, 0, 20)
 ManualTitle.Position = UDim2.new(0, 15, 0, 248)
@@ -632,7 +618,6 @@ SaveManualBtn.Activated:Connect(function()
     end
 end)
 
--- Info
 local InfoLabel = Instance.new("TextLabel")
 InfoLabel.Size = UDim2.new(1, -30, 0, 40)
 InfoLabel.Position = UDim2.new(0, 15, 1, -55)
@@ -644,6 +629,83 @@ InfoLabel.TextSize = 9
 InfoLabel.TextWrapped = true
 InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
 InfoLabel.Parent = SettingsContentFrame
+
+-- ============================================
+-- OVERHEAD BUBBLE
+-- ============================================
+local function createOverheadBubble(player, text)
+    if not player or not player.Character then return end
+    local head = player.Character:FindFirstChild("Head")
+    if not head then return end
+
+    if head:FindFirstChild("ClaraOverhead") then
+        head.ClaraOverhead:Destroy()
+    end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "ClaraOverhead"
+    bb.Size = UDim2.new(0, 160, 0, 45)
+    bb.Adornee = head
+    bb.AlwaysOnTop = true
+    bb.StudsOffset = Vector3.new(0, 2.5, 0)
+    bb.Parent = head
+
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 1, 0)
+    f.BackgroundColor3 = DarkBG
+    f.BackgroundTransparency = 0.1
+    f.Parent = bb
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 8)
+    c.Parent = f
+
+    local s = Instance.new("UIStroke")
+    s.Thickness = 1.5
+    s.Color = CurrentThemeColor
+    s.Parent = f
+
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(1, -10, 1, -10)
+    l.Position = UDim2.new(0, 5, 0, 5)
+    l.BackgroundTransparency = 1
+    l.Text = (string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset"))
+        and "[Sticker]" or text
+    l.TextColor3 = Color3.fromRGB(255, 255, 255)
+    l.Font = Enum.Font.GothamMedium
+    l.TextSize = 11
+    l.TextWrapped = true
+    l.Parent = f
+
+    task.delay(4.5, function()
+        if bb and bb.Parent then bb:Destroy() end
+    end)
+end
+
+-- ============================================
+-- AUTO-SCROLL HELPER
+-- ============================================
+local function updateChatScroll(forceScroll)
+    local contentY = UIListLayout.AbsoluteContentSize.Y
+    ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, contentY + 45)
+
+    local currentPos = ChatDisplay.CanvasPosition.Y
+    local windowH = ChatDisplay.AbsoluteWindowSize.Y
+    local maxScroll = math.max(0, contentY + 45 - windowH)
+    local isNearBottom = (maxScroll - currentPos) < 60
+
+    if forceScroll or isNearBottom then
+        task.defer(function()
+            TweenService:Create(ChatDisplay, TweenInfo.new(0.15, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+                CanvasPosition = Vector2.new(0, maxScroll)
+            }):Play()
+        end)
+    end
+end
+
+UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    updateChatScroll(false)
+end)
 
 -- ============================================
 -- MESSAGE UI
@@ -661,6 +723,12 @@ local function addMessageToUI(sender, text, userId, isSystem)
     local Padding = Instance.new("UIPadding")
     Padding.PaddingLeft = UDim.new(0, 10)
     Padding.Parent = MsgFrame
+
+    -- Overhead bubble: hanya kalau pengirim ada di server yang sama
+    if userId and not isSystem then
+        local matchPlr = Players:GetPlayerByUserId(userId)
+        if matchPlr then createOverheadBubble(matchPlr, text) end
+    end
 
     if isSystem then
         MsgFrame.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
@@ -728,11 +796,10 @@ local function addMessageToUI(sender, text, userId, isSystem)
             Sp.Parent = MsgFrame
         end
     end
-end
 
-UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-    ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 45)
-end)
+    -- Auto-scroll ke bawah setiap ada pesan baru
+    task.defer(function() updateChatScroll(true) end)
+end
 
 -- ============================================
 -- SEND MESSAGE
@@ -804,12 +871,12 @@ TextBox.FocusLost:Connect(function(enterPressed)
 end)
 
 -- ============================================
--- SPLASH OK → AKTIFKAN CHAT & MULAI POLLING
+-- START
 -- ============================================
 local function startChatSystem()
     SplashGui:Destroy()
-    ScreenGui.Enabled = true      -- ← KUNCI: UI muncul
-    IsFullyLoaded = true          -- ← KUNCI: toggle bekerja
+    ScreenGui.Enabled = true
+    IsFullyLoaded = true
     MainFrame.Visible = true
 
     task.spawn(function()
