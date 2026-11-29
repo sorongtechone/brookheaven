@@ -1,4 +1,4 @@
--- Delta Executor: RISER CHAT V65 (CHAT + STICKER + SETTINGS, TANPA REGISTRY)
+-- Delta Executor: RISER CHAT V66 (CHAT + STICKER + SETTINGS, FULLY CLICKABLE)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -33,7 +33,7 @@ local FirebaseURL = BASE_FB .. "SecretChat_" .. CurrentServerId .. ".json"
 local FirebaseTypingURL = BASE_FB .. "SecretTyping_" .. CurrentServerId .. ".json"
 local FirebaseSpoofURL = BASE_FB .. "SpoofMap_" .. CurrentServerId .. ".json"
 
--- Warna nama user (simple palette)
+-- Warna nama user
 local LightColors = {"#FF8C8C", "#8CFF8C", "#D28CFF", "#FFFFFF", "#8CE6FF"}
 local function getUserColor(uId, sName)
     local num = uId or (sName and #sName) or 1
@@ -109,11 +109,17 @@ ScreenGui.Name = "SecretGlobalChat"
 ScreenGui.Parent = TargetGui
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Enabled = true
+ScreenGui.IgnoreGuiInset = true
+ScreenGui.DisplayOrder = 999999
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 local NotifGui = Instance.new("ScreenGui")
 NotifGui.Name = "SecretGlobalChat_Notifs"
 NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
+NotifGui.IgnoreGuiInset = true
+NotifGui.DisplayOrder = 999998
+NotifGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 --====================================================
 -- TOGGLE BUTTON
@@ -124,6 +130,9 @@ VerticalToggle.Position = UDim2.new(0, 10, 0.4, -80)
 VerticalToggle.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 VerticalToggle.BackgroundTransparency = 0.4
 VerticalToggle.BorderSizePixel = 0
+VerticalToggle.Active = true
+VerticalToggle.Interactable = true
+VerticalToggle.ZIndex = 999
 VerticalToggle.Parent = ScreenGui
 
 local VTCorner = Instance.new("UICorner")
@@ -141,6 +150,7 @@ TopIcon.Position = UDim2.new(0.5, -16, 0, 10)
 TopIcon.BackgroundTransparency = 1
 TopIcon.Image = "rbxassetid://6031763426"
 TopIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
+TopIcon.ZIndex = 1000
 TopIcon.Parent = VerticalToggle
 
 local ToggleButton = Instance.new("TextButton")
@@ -151,17 +161,22 @@ ToggleButton.Text = "C\nH\nA\nT"
 ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 ToggleButton.TextSize = 14
 ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.Active = true
+ToggleButton.Selectable = true
+ToggleButton.ZIndex = 1000
 ToggleButton.Parent = VerticalToggle
 
 --====================================================
--- MAIN FRAME
+-- MAIN FRAME (Frame, bukan CanvasGroup)
 --====================================================
-local MainFrame = Instance.new("CanvasGroup")
+local MainFrame = Instance.new("Frame")
 MainFrame.Size = UDim2.new(0, 460, 0, 380)
 MainFrame.Position = UDim2.new(0.5, -230, 0.4, -190)
 MainFrame.BackgroundColor3 = DarkBG
-MainFrame.GroupTransparency = 0
 MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Interactable = true
+MainFrame.ZIndex = 10
 MainFrame.Parent = ScreenGui
 
 local MainCorner = Instance.new("UICorner")
@@ -174,30 +189,6 @@ MainStroke.Color = CurrentThemeColor
 MainStroke.Parent = MainFrame
 table.insert(ThemeObjects.Strokes, MainStroke)
 
--- Drag
-local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
-MainFrame.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = MainFrame.Position
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
-        end)
-    end
-end)
-MainFrame.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-        dragInput = input
-    end
-end)
-UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and dragging then
-        local delta = input.Position - dragStart
-        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-    end
-end)
-
 local function toggleMenu()
     if not IsFullyLoaded then return end
     uiToggled = not uiToggled
@@ -209,9 +200,9 @@ local function toggleMenu()
     Debris:AddItem(sfx, 2)
     if uiToggled then
         MainFrame.Visible = true
-        TweenService:Create(MainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {GroupTransparency = 0}):Play()
+        TweenService:Create(MainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {BackgroundTransparency = 0}):Play()
     else
-        local fadeTween = TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {GroupTransparency = 1})
+        local fadeTween = TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1})
         fadeTween:Play()
         fadeTween.Completed:Connect(function()
             if not uiToggled then MainFrame.Visible = false end
@@ -229,7 +220,8 @@ ContextMenu.Size = UDim2.new(0, 130, 0, 35)
 ContextMenu.BackgroundColor3 = SecondaryBG
 ContextMenu.BorderSizePixel = 0
 ContextMenu.Visible = false
-ContextMenu.ZIndex = 100
+ContextMenu.Active = true
+ContextMenu.ZIndex = 9999
 ContextMenu.Parent = ScreenGui
 local CMCorn = Instance.new("UICorner"); CMCorn.CornerRadius = UDim.new(0, 6); CMCorn.Parent = ContextMenu
 local CMStroke = Instance.new("UIStroke"); CMStroke.Thickness = 1; CMStroke.Color = CurrentThemeColor; CMStroke.Parent = ContextMenu
@@ -241,7 +233,8 @@ CMCopyBtn.Text = " Copy Text"
 CMCopyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CMCopyBtn.Font = Enum.Font.GothamBold
 CMCopyBtn.TextSize = 12
-CMCopyBtn.ZIndex = 101
+CMCopyBtn.Active = true
+CMCopyBtn.ZIndex = 10000
 CMCopyBtn.Parent = ContextMenu
 
 --====================================================
@@ -250,7 +243,8 @@ CMCopyBtn.Parent = ContextMenu
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, 0, 0, 45)
 Header.BackgroundTransparency = 1
-Header.ZIndex = 3
+Header.Active = true
+Header.ZIndex = 20
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
@@ -262,14 +256,15 @@ Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.TextSize = 11
 Title.Font = Enum.Font.GothamBold
 Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.ZIndex = 3
+Title.ZIndex = 21
 Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
 TabContainer.Size = UDim2.new(0, 200, 0, 30)
 TabContainer.Position = UDim2.new(1, -205, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
-TabContainer.ZIndex = 3
+TabContainer.Active = true
+TabContainer.ZIndex = 21
 TabContainer.Parent = Header
 local TCInfo = Instance.new("UICorner"); TCInfo.CornerRadius = UDim.new(0,8); TCInfo.Parent = TabContainer
 
@@ -280,7 +275,8 @@ ChatTabBtn.Text = "CHAT"
 ChatTabBtn.TextColor3 = CurrentThemeColor
 ChatTabBtn.Font = Enum.Font.GothamBold
 ChatTabBtn.TextSize = 9
-ChatTabBtn.ZIndex = 50
+ChatTabBtn.Active = true
+ChatTabBtn.ZIndex = 30
 ChatTabBtn.Parent = TabContainer
 
 local SettingsTabBtn = Instance.new("TextButton")
@@ -291,8 +287,33 @@ SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
 SettingsTabBtn.Font = Enum.Font.GothamBold
 SettingsTabBtn.TextSize = 9
-SettingsTabBtn.ZIndex = 50
+SettingsTabBtn.Active = true
+SettingsTabBtn.ZIndex = 30
 SettingsTabBtn.Parent = TabContainer
+
+-- Drag hanya dari Header (supaya tombol body tidak ketutup)
+local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+Header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = MainFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+        end)
+    end
+end)
+Header.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+        dragInput = input
+    end
+end)
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
 
 --====================================================
 -- CHAT CONTENT
@@ -301,6 +322,8 @@ local ChatContentFrame = Instance.new("Frame", MainFrame)
 ChatContentFrame.Size = UDim2.new(1, 0, 1, -45)
 ChatContentFrame.Position = UDim2.new(0, 0, 0, 45)
 ChatContentFrame.BackgroundTransparency = 1
+ChatContentFrame.Active = true
+ChatContentFrame.ZIndex = 15
 
 local ChatDisplay = Instance.new("ScrollingFrame")
 ChatDisplay.Size = UDim2.new(1, -30, 1, -110)
@@ -308,7 +331,7 @@ ChatDisplay.Position = UDim2.new(0, 15, 0, 5)
 ChatDisplay.BackgroundTransparency = 1
 ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, 0)
 ChatDisplay.ScrollBarThickness = 2
-ChatDisplay.ZIndex = 2
+ChatDisplay.ZIndex = 15
 ChatDisplay.Parent = ChatContentFrame
 
 local UIListLayout = Instance.new("UIListLayout")
@@ -323,7 +346,8 @@ StickerPanel.Position = UDim2.new(0, 15, 1, 10)
 StickerPanel.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
 StickerPanel.Visible = false
 StickerPanel.ClipsDescendants = true
-StickerPanel.ZIndex = 10
+StickerPanel.Active = true
+StickerPanel.ZIndex = 100
 StickerPanel.Parent = ChatContentFrame
 
 local SPCorn = Instance.new("UICorner"); SPCorn.CornerRadius = UDim.new(0, 10); SPCorn.Parent = StickerPanel
@@ -337,7 +361,7 @@ PanelHeaderTitle.Text = "STICKER LIBRARY"
 PanelHeaderTitle.Font = Enum.Font.GothamBold
 PanelHeaderTitle.TextColor3 = Color3.fromRGB(180, 180, 190)
 PanelHeaderTitle.TextSize = 11
-PanelHeaderTitle.ZIndex = 11
+PanelHeaderTitle.ZIndex = 101
 PanelHeaderTitle.Parent = StickerPanel
 
 local StickerScroller = Instance.new("ScrollingFrame")
@@ -346,7 +370,7 @@ StickerScroller.Position = UDim2.new(0, 5, 0, 28)
 StickerScroller.BackgroundTransparency = 1
 StickerScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
 StickerScroller.ScrollBarThickness = 4
-StickerScroller.ZIndex = 11
+StickerScroller.ZIndex = 101
 StickerScroller.Parent = StickerPanel
 
 local StickerLayout = Instance.new("UIGridLayout")
@@ -361,7 +385,8 @@ local InputBar = Instance.new("Frame")
 InputBar.Size = UDim2.new(1, -30, 0, 42)
 InputBar.Position = UDim2.new(0, 15, 1, -52)
 InputBar.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-InputBar.ZIndex = 3
+InputBar.Active = true
+InputBar.ZIndex = 30
 InputBar.Parent = ChatContentFrame
 
 local InputCorner = Instance.new("UICorner"); InputCorner.CornerRadius = UDim.new(0, 20); InputCorner.Parent = InputBar
@@ -374,6 +399,7 @@ ImageMenuBtn.Position = UDim2.new(0, 6, 0, 5)
 ImageMenuBtn.BackgroundTransparency = 1
 ImageMenuBtn.Text = "📁"
 ImageMenuBtn.TextSize = 16
+ImageMenuBtn.Active = true
 ImageMenuBtn.ZIndex = 50
 ImageMenuBtn.Parent = InputBar
 
@@ -388,7 +414,8 @@ TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 TextBox.Font = Enum.Font.Gotham
 TextBox.TextSize = 13
 TextBox.TextXAlignment = Enum.TextXAlignment.Left
-TextBox.ZIndex = 3
+TextBox.ClearTextOnFocus = false
+TextBox.ZIndex = 50
 TextBox.Parent = InputBar
 
 local SendBtn = Instance.new("TextButton")
@@ -399,6 +426,7 @@ SendBtn.Text = "↑"
 SendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 SendBtn.Font = Enum.Font.GothamBold
 SendBtn.TextSize = 16
+SendBtn.Active = true
 SendBtn.ZIndex = 50
 SendBtn.Parent = InputBar
 local SendCorner = Instance.new("UICorner"); SendCorner.CornerRadius = UDim.new(1, 0); SendCorner.Parent = SendBtn
@@ -412,6 +440,8 @@ SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
 SettingsContentFrame.Position = UDim2.new(0, 0, 0, 45)
 SettingsContentFrame.BackgroundTransparency = 1
 SettingsContentFrame.Visible = false
+SettingsContentFrame.Active = true
+SettingsContentFrame.ZIndex = 15
 
 local SettingsScroll = Instance.new("ScrollingFrame")
 SettingsScroll.Size = UDim2.new(1, -30, 1, -20)
@@ -420,6 +450,7 @@ SettingsScroll.BackgroundTransparency = 1
 SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
 SettingsScroll.ScrollBarThickness = 3
 SettingsScroll.ScrollBarImageColor3 = CurrentThemeColor
+SettingsScroll.ZIndex = 15
 SettingsScroll.Parent = SettingsContentFrame
 
 -- Section 1: Rename Self
@@ -427,6 +458,8 @@ local Sec1 = Instance.new("Frame")
 Sec1.Size = UDim2.new(1, 0, 0, 120)
 Sec1.BackgroundColor3 = SecondaryBG
 Sec1.BorderSizePixel = 0
+Sec1.Active = true
+Sec1.ZIndex = 16
 Sec1.Parent = SettingsScroll
 local Sec1Corner = Instance.new("UICorner"); Sec1Corner.CornerRadius = UDim.new(0, 10); Sec1Corner.Parent = Sec1
 
@@ -439,6 +472,7 @@ Sec1Title.TextColor3 = CurrentThemeColor
 Sec1Title.Font = Enum.Font.GothamBold
 Sec1Title.TextSize = 12
 Sec1Title.TextXAlignment = Enum.TextXAlignment.Left
+Sec1Title.ZIndex = 17
 Sec1Title.Parent = Sec1
 
 local SelfInput = Instance.new("TextBox")
@@ -453,6 +487,7 @@ SelfInput.Font = Enum.Font.Gotham
 SelfInput.TextSize = 12
 SelfInput.TextXAlignment = Enum.TextXAlignment.Left
 SelfInput.ClearTextOnFocus = false
+SelfInput.ZIndex = 17
 SelfInput.Parent = Sec1
 local SelfInputCorner = Instance.new("UICorner"); SelfInputCorner.CornerRadius = UDim.new(0, 6); SelfInputCorner.Parent = SelfInput
 local SelfInputPad = Instance.new("UIPadding"); SelfInputPad.PaddingLeft = UDim.new(0, 8); SelfInputPad.Parent = SelfInput
@@ -465,6 +500,8 @@ SelfSaveBtn.Text = "💾 SIMPAN"
 SelfSaveBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 SelfSaveBtn.Font = Enum.Font.GothamBold
 SelfSaveBtn.TextSize = 11
+SelfSaveBtn.Active = true
+SelfSaveBtn.ZIndex = 17
 SelfSaveBtn.Parent = Sec1
 local SelfSaveCorner = Instance.new("UICorner"); SelfSaveCorner.CornerRadius = UDim.new(0, 6); SelfSaveCorner.Parent = SelfSaveBtn
 table.insert(ThemeObjects.Backgrounds, SelfSaveBtn)
@@ -477,6 +514,8 @@ SelfResetBtn.Text = "🔄 RESET"
 SelfResetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 SelfResetBtn.Font = Enum.Font.GothamBold
 SelfResetBtn.TextSize = 11
+SelfResetBtn.Active = true
+SelfResetBtn.ZIndex = 17
 SelfResetBtn.Parent = Sec1
 local SelfResetCorner = Instance.new("UICorner"); SelfResetCorner.CornerRadius = UDim.new(0, 6); SelfResetCorner.Parent = SelfResetBtn
 
@@ -486,6 +525,8 @@ Sec2.Size = UDim2.new(1, 0, 0, 240)
 Sec2.Position = UDim2.new(0, 0, 0, 130)
 Sec2.BackgroundColor3 = SecondaryBG
 Sec2.BorderSizePixel = 0
+Sec2.Active = true
+Sec2.ZIndex = 16
 Sec2.Parent = SettingsScroll
 local Sec2Corner = Instance.new("UICorner"); Sec2Corner.CornerRadius = UDim.new(0, 10); Sec2Corner.Parent = Sec2
 
@@ -498,6 +539,7 @@ Sec2Title.TextColor3 = Color3.fromRGB(255, 100, 100)
 Sec2Title.Font = Enum.Font.GothamBold
 Sec2Title.TextSize = 12
 Sec2Title.TextXAlignment = Enum.TextXAlignment.Left
+Sec2Title.ZIndex = 17
 Sec2Title.Parent = Sec2
 
 local SpoofInfo = Instance.new("TextLabel")
@@ -509,6 +551,7 @@ SpoofInfo.TextColor3 = Color3.fromRGB(180, 180, 190)
 SpoofInfo.Font = Enum.Font.Gotham
 SpoofInfo.TextSize = 10
 SpoofInfo.TextXAlignment = Enum.TextXAlignment.Left
+SpoofInfo.ZIndex = 17
 SpoofInfo.Parent = Sec2
 
 local TargetInput = Instance.new("TextBox")
@@ -523,6 +566,7 @@ TargetInput.Font = Enum.Font.Gotham
 TargetInput.TextSize = 11
 TargetInput.TextXAlignment = Enum.TextXAlignment.Left
 TargetInput.ClearTextOnFocus = false
+TargetInput.ZIndex = 17
 TargetInput.Parent = Sec2
 local TargetCorner = Instance.new("UICorner"); TargetCorner.CornerRadius = UDim.new(0, 6); TargetCorner.Parent = TargetInput
 local TargetPad = Instance.new("UIPadding"); TargetPad.PaddingLeft = UDim.new(0, 8); TargetPad.Parent = TargetInput
@@ -539,6 +583,7 @@ FakeInput.Font = Enum.Font.Gotham
 FakeInput.TextSize = 11
 FakeInput.TextXAlignment = Enum.TextXAlignment.Left
 FakeInput.ClearTextOnFocus = false
+FakeInput.ZIndex = 17
 FakeInput.Parent = Sec2
 local FakeCorner = Instance.new("UICorner"); FakeCorner.CornerRadius = UDim.new(0, 6); FakeCorner.Parent = FakeInput
 local FakePad = Instance.new("UIPadding"); FakePad.PaddingLeft = UDim.new(0, 8); FakePad.Parent = FakeInput
@@ -551,6 +596,8 @@ AddSpoofBtn.Text = "➕ TAMBAH SPOOF"
 AddSpoofBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 AddSpoofBtn.Font = Enum.Font.GothamBold
 AddSpoofBtn.TextSize = 11
+AddSpoofBtn.Active = true
+AddSpoofBtn.ZIndex = 17
 AddSpoofBtn.Parent = Sec2
 local AddSpoofCorner = Instance.new("UICorner"); AddSpoofCorner.CornerRadius = UDim.new(0, 6); AddSpoofCorner.Parent = AddSpoofBtn
 
@@ -562,6 +609,8 @@ ClearAllSpoofBtn.Text = "🗑️ HAPUS SEMUA"
 ClearAllSpoofBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ClearAllSpoofBtn.Font = Enum.Font.GothamBold
 ClearAllSpoofBtn.TextSize = 11
+ClearAllSpoofBtn.Active = true
+ClearAllSpoofBtn.ZIndex = 17
 ClearAllSpoofBtn.Parent = Sec2
 local ClearAllCorner = Instance.new("UICorner"); ClearAllCorner.CornerRadius = UDim.new(0, 6); ClearAllCorner.Parent = ClearAllSpoofBtn
 
@@ -576,6 +625,7 @@ SpoofListLabel.TextSize = 10
 SpoofListLabel.TextXAlignment = Enum.TextXAlignment.Left
 SpoofListLabel.TextWrapped = true
 SpoofListLabel.TextYAlignment = Enum.TextYAlignment.Top
+SpoofListLabel.ZIndex = 17
 SpoofListLabel.Parent = Sec2
 
 -- Section 3: identity info
@@ -584,6 +634,8 @@ Sec3.Size = UDim2.new(1, 0, 0, 60)
 Sec3.Position = UDim2.new(0, 0, 0, 380)
 Sec3.BackgroundColor3 = SecondaryBG
 Sec3.BorderSizePixel = 0
+Sec3.Active = true
+Sec3.ZIndex = 16
 Sec3.Parent = SettingsScroll
 local Sec3Corner = Instance.new("UICorner"); Sec3Corner.CornerRadius = UDim.new(0, 10); Sec3Corner.Parent = Sec3
 
@@ -596,6 +648,7 @@ IdentityLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
 IdentityLabel.Font = Enum.Font.GothamMedium
 IdentityLabel.TextSize = 11
 IdentityLabel.TextXAlignment = Enum.TextXAlignment.Left
+IdentityLabel.ZIndex = 17
 IdentityLabel.Parent = Sec3
 
 --====================================================
@@ -663,12 +716,14 @@ end
 
 sendNotification = function(senderName, text, userId)
     if NotifGui:FindFirstChild("CurrentNotif") then NotifGui.CurrentNotif:Destroy() end
-    local NotifGroup = Instance.new("CanvasGroup")
+    local NotifGroup = Instance.new("Frame")
     NotifGroup.Name = "CurrentNotif"
     NotifGroup.Size = UDim2.new(0, 270, 0, 65)
     NotifGroup.Position = UDim2.new(0, -300, 1, -100)
     NotifGroup.BackgroundColor3 = DarkBG
-    NotifGroup.GroupTransparency = 1
+    NotifGroup.BackgroundTransparency = 0
+    NotifGroup.Active = true
+    NotifGroup.ZIndex = 10
     NotifGroup.Parent = NotifGui
     local NCorner = Instance.new("UICorner"); NCorner.CornerRadius = UDim.new(0, 12); NCorner.Parent = NotifGroup
     local NStroke = Instance.new("UIStroke"); NStroke.Thickness = 2; NStroke.Color = CurrentThemeColor; NStroke.Parent = NotifGroup
@@ -677,6 +732,7 @@ sendNotification = function(senderName, text, userId)
     NAvatar.Position = UDim2.new(0, 12, 0.5, -22)
     NAvatar.BackgroundColor3 = SecondaryBG
     NAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId or 0) .. "&w=48&h=48"
+    NAvatar.ZIndex = 11
     NAvatar.Parent = NotifGroup
     local NACorner = Instance.new("UICorner"); NACorner.CornerRadius = UDim.new(1, 0); NACorner.Parent = NAvatar
     local NName = Instance.new("TextLabel")
@@ -688,6 +744,7 @@ sendNotification = function(senderName, text, userId)
     NName.Font = Enum.Font.GothamBold
     NName.TextSize = 13
     NName.TextXAlignment = Enum.TextXAlignment.Left
+    NName.ZIndex = 11
     NName.Parent = NotifGroup
     local NText = Instance.new("TextLabel")
     NText.Size = UDim2.new(1, -75, 0, 25)
@@ -705,16 +762,17 @@ sendNotification = function(senderName, text, userId)
     NText.Font = Enum.Font.Gotham
     NText.TextSize = 11
     NText.TextXAlignment = Enum.TextXAlignment.Left
+    NText.ZIndex = 11
     NText.Parent = NotifGroup
     local Sound = Instance.new("Sound")
     Sound.SoundId = NOTIFICATION_SOUND_ID
     Sound.Volume = 1
     Sound.Parent = NotifGroup
     Sound:Play()
-    TweenService:Create(NotifGroup, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {GroupTransparency = 0, Position = UDim2.new(0, 15, 1, -100)}):Play()
+    TweenService:Create(NotifGroup, TweenInfo.new(0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {BackgroundTransparency = 0, Position = UDim2.new(0, 15, 1, -100)}):Play()
     task.delay(4, function()
         if NotifGroup and NotifGroup.Parent then
-            local fadeOut = TweenService:Create(NotifGroup, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {GroupTransparency = 1, Position = UDim2.new(0, -300, 1, -100)})
+            local fadeOut = TweenService:Create(NotifGroup, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {BackgroundTransparency = 1, Position = UDim2.new(0, -300, 1, -100)})
             fadeOut:Play()
             fadeOut.Completed:Connect(function() NotifGroup:Destroy() end)
         end
@@ -750,7 +808,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
     MsgFrame.Size = UDim2.new(1, 0, 0, 0)
     MsgFrame.AutomaticSize = Enum.AutomaticSize.Y
     MsgFrame.BackgroundTransparency = 1
-    MsgFrame.ZIndex = 2
+    MsgFrame.ZIndex = 15
     MsgFrame.Parent = ChatDisplay
 
     local Padding = Instance.new("UIPadding")
@@ -768,7 +826,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
         MiniAvatar.Position = UDim2.new(0, -30, 0, 2)
         MiniAvatar.BackgroundColor3 = SecondaryBG
         MiniAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=48&h=48"
-        MiniAvatar.ZIndex = 2
+        MiniAvatar.ZIndex = 16
         MiniAvatar.Parent = MsgFrame
         local MACorner = Instance.new("UICorner"); MACorner.CornerRadius = UDim.new(1,0); MACorner.Parent = MiniAvatar
         local matchPlr = Players:GetPlayerByUserId(userId)
@@ -792,7 +850,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
         Label.TextXAlignment = Enum.TextXAlignment.Left
         Label.TextWrapped = true
         Label.RichText = true
-        Label.ZIndex = 2
+        Label.ZIndex = 16
         Label.Parent = MsgFrame
         Label.TextColor3 = CurrentThemeColor
         table.insert(ThemeObjects.Texts, Label)
@@ -805,7 +863,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
         Label.Font = Enum.Font.GothamMedium
         Label.TextXAlignment = Enum.TextXAlignment.Left
         Label.RichText = true
-        Label.ZIndex = 2
+        Label.ZIndex = 16
         Label.Parent = MsgFrame
 
         local nameHex = getUserColor(userId, displaySender)
@@ -818,7 +876,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
             SharedImg.BackgroundColor3 = SecondaryBG
             SharedImg.Image = text
             SharedImg.ScaleType = Enum.ScaleType.Fit
-            SharedImg.ZIndex = 2
+            SharedImg.ZIndex = 16
             SharedImg.Parent = MsgFrame
             local SICorn = Instance.new("UICorner"); SICorn.CornerRadius = UDim.new(0, 8); SICorn.Parent = SharedImg
             local Spacer = Instance.new("Frame")
@@ -837,7 +895,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
             TextBlock.TextXAlignment = Enum.TextXAlignment.Left
             TextBlock.TextWrapped = true
             TextBlock.Text = text
-            TextBlock.ZIndex = 2
+            TextBlock.ZIndex = 16
             TextBlock.Parent = MsgFrame
             local Spacer = Instance.new("Frame")
             Spacer.Size = UDim2.new(1,0,0,22)
@@ -995,7 +1053,8 @@ for i, id in ipairs(baseStickers) do
     StkBtn.Image = id
     StkBtn.BackgroundColor3 = SecondaryBG
     StkBtn.ScaleType = Enum.ScaleType.Fit
-    StkBtn.ZIndex = 50
+    StkBtn.Active = true
+    StkBtn.ZIndex = 102
     StkBtn.Parent = StickerLayout.Parent
     local SBCorn = Instance.new("UICorner"); SBCorn.CornerRadius = UDim.new(0, 6); SBCorn.Parent = StkBtn
     StkBtn.Activated:Connect(function()
