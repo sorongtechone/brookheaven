@@ -1,4 +1,6 @@
--- Delta Executor: RISER CHAT V66 (CHAT + STICKER + SETTINGS, FULLY CLICKABLE)
+-- Delta Executor: RISER CHAT V67 (FINAL - TANPA INTERACTABLE, GLOBAL ZINDEX, SAFE BUILD)
+print("[RISER CHAT V67] Script start...")
+
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -22,25 +24,21 @@ local SecondaryBG = Color3.fromRGB(28, 28, 36)
 local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 
--- Custom identity (per-session)
 local CustomUsername = nil
 local SpoofMap = {}
 
--- Server ID
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local BASE_FB = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/"
 local FirebaseURL = BASE_FB .. "SecretChat_" .. CurrentServerId .. ".json"
 local FirebaseTypingURL = BASE_FB .. "SecretTyping_" .. CurrentServerId .. ".json"
 local FirebaseSpoofURL = BASE_FB .. "SpoofMap_" .. CurrentServerId .. ".json"
 
--- Warna nama user
 local LightColors = {"#FF8C8C", "#8CFF8C", "#D28CFF", "#FFFFFF", "#8CE6FF"}
 local function getUserColor(uId, sName)
     local num = uId or (sName and #sName) or 1
     return LightColors[(num % #LightColors) + 1]
 end
 
--- Sticker library (30 slot)
 local baseStickers = {
     "rbxthumb://type=Asset&id=126155452969559&w=420&h=420",
     "rbxthumb://type=Asset&id=76528918733148&w=420&h=420",
@@ -76,10 +74,8 @@ local baseStickers = {
 
 local ThemeObjects = { Backgrounds = {}, Strokes = {}, Texts = {} }
 
--- Forward declarations
 local sendNotification, addMessageToUI, sendSecretMessage, updateChatScroll, startFirebasePoller
 
--- HTTP interceptor
 local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
 if not request_func then
     request_func = function(options)
@@ -101,8 +97,10 @@ local TargetGui = CoreGui
 if not TargetGui or not pcall(function() local x = TargetGui.Name end) then
     TargetGui = PlayerGui
 end
-if TargetGui:FindFirstChild("SecretGlobalChat") then TargetGui.SecretGlobalChat:Destroy() end
-if TargetGui:FindFirstChild("SecretGlobalChat_Notifs") then TargetGui.SecretGlobalChat_Notifs:Destroy() end
+pcall(function()
+    if TargetGui:FindFirstChild("SecretGlobalChat") then TargetGui.SecretGlobalChat:Destroy() end
+    if TargetGui:FindFirstChild("SecretGlobalChat_Notifs") then TargetGui.SecretGlobalChat_Notifs:Destroy() end
+end)
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SecretGlobalChat"
@@ -111,7 +109,7 @@ ScreenGui.ResetOnSpawn = false
 ScreenGui.Enabled = true
 ScreenGui.IgnoreGuiInset = true
 ScreenGui.DisplayOrder = 999999
-ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
 
 local NotifGui = Instance.new("ScreenGui")
 NotifGui.Name = "SecretGlobalChat_Notifs"
@@ -119,7 +117,9 @@ NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
 NotifGui.IgnoreGuiInset = true
 NotifGui.DisplayOrder = 999998
-NotifGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+NotifGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+
+print("[RISER CHAT V67] ScreenGui created")
 
 --====================================================
 -- TOGGLE BUTTON
@@ -131,8 +131,7 @@ VerticalToggle.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 VerticalToggle.BackgroundTransparency = 0.4
 VerticalToggle.BorderSizePixel = 0
 VerticalToggle.Active = true
-VerticalToggle.Interactable = true
-VerticalToggle.ZIndex = 999
+VerticalToggle.ZIndex = 1000
 VerticalToggle.Parent = ScreenGui
 
 local VTCorner = Instance.new("UICorner")
@@ -150,7 +149,7 @@ TopIcon.Position = UDim2.new(0.5, -16, 0, 10)
 TopIcon.BackgroundTransparency = 1
 TopIcon.Image = "rbxassetid://6031763426"
 TopIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
-TopIcon.ZIndex = 1000
+TopIcon.ZIndex = 1001
 TopIcon.Parent = VerticalToggle
 
 local ToggleButton = Instance.new("TextButton")
@@ -162,12 +161,11 @@ ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 ToggleButton.TextSize = 14
 ToggleButton.Font = Enum.Font.GothamBold
 ToggleButton.Active = true
-ToggleButton.Selectable = true
-ToggleButton.ZIndex = 1000
+ToggleButton.ZIndex = 1001
 ToggleButton.Parent = VerticalToggle
 
 --====================================================
--- MAIN FRAME (Frame, bukan CanvasGroup)
+-- MAIN FRAME (dengan diagnostic pcall)
 --====================================================
 local MainFrame = Instance.new("Frame")
 MainFrame.Size = UDim2.new(0, 460, 0, 380)
@@ -175,9 +173,9 @@ MainFrame.Position = UDim2.new(0.5, -230, 0.4, -190)
 MainFrame.BackgroundColor3 = DarkBG
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
-MainFrame.Interactable = true
-MainFrame.ZIndex = 10
+MainFrame.ZIndex = 100
 MainFrame.Parent = ScreenGui
+print("[RISER CHAT V67] MainFrame created")
 
 local MainCorner = Instance.new("UICorner")
 MainCorner.CornerRadius = UDim.new(0, 16)
@@ -214,14 +212,13 @@ UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
 
--- Context menu (copy)
 local ContextMenu = Instance.new("Frame")
 ContextMenu.Size = UDim2.new(0, 130, 0, 35)
 ContextMenu.BackgroundColor3 = SecondaryBG
 ContextMenu.BorderSizePixel = 0
 ContextMenu.Visible = false
 ContextMenu.Active = true
-ContextMenu.ZIndex = 9999
+ContextMenu.ZIndex = 99999
 ContextMenu.Parent = ScreenGui
 local CMCorn = Instance.new("UICorner"); CMCorn.CornerRadius = UDim.new(0, 6); CMCorn.Parent = ContextMenu
 local CMStroke = Instance.new("UIStroke"); CMStroke.Thickness = 1; CMStroke.Color = CurrentThemeColor; CMStroke.Parent = ContextMenu
@@ -234,422 +231,440 @@ CMCopyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CMCopyBtn.Font = Enum.Font.GothamBold
 CMCopyBtn.TextSize = 12
 CMCopyBtn.Active = true
-CMCopyBtn.ZIndex = 10000
+CMCopyBtn.ZIndex = 100000
 CMCopyBtn.Parent = ContextMenu
 
 --====================================================
--- HEADER + TABS
+-- HEADER + TABS (pcall wrapper)
 --====================================================
-local Header = Instance.new("Frame")
-Header.Size = UDim2.new(1, 0, 0, 45)
-Header.BackgroundTransparency = 1
-Header.Active = true
-Header.ZIndex = 20
-Header.Parent = MainFrame
+local Header, ChatTabBtn, SettingsTabBtn, ChatContentFrame, SettingsContentFrame
+local ChatDisplay, UIListLayout, InputBar, TextBox, SendBtn, ImageMenuBtn
+local StickerPanel, StickerScroller, StickerLayout
+local SelfInput, SelfSaveBtn, SelfResetBtn, IdentityLabel
+local TargetInput, FakeInput, AddSpoofBtn, ClearAllSpoofBtn, SpoofListLabel
 
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0.22, 0, 1, 0)
-Title.Position = UDim2.new(0, 8, 0, 0)
-Title.BackgroundTransparency = 1
-Title.Text = "RISER CHAT"
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.TextSize = 11
-Title.Font = Enum.Font.GothamBold
-Title.TextXAlignment = Enum.TextXAlignment.Left
-Title.ZIndex = 21
-Title.Parent = Header
+local function buildHeaderAndTabs()
+    Header = Instance.new("Frame")
+    Header.Size = UDim2.new(1, 0, 0, 45)
+    Header.BackgroundTransparency = 1
+    Header.Active = true
+    Header.ZIndex = 200
+    Header.Parent = MainFrame
 
-local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(0, 200, 0, 30)
-TabContainer.Position = UDim2.new(1, -205, 0, 7)
-TabContainer.BackgroundColor3 = SecondaryBG
-TabContainer.Active = true
-TabContainer.ZIndex = 21
-TabContainer.Parent = Header
-local TCInfo = Instance.new("UICorner"); TCInfo.CornerRadius = UDim.new(0,8); TCInfo.Parent = TabContainer
+    local Title = Instance.new("TextLabel")
+    Title.Size = UDim2.new(0.22, 0, 1, 0)
+    Title.Position = UDim2.new(0, 8, 0, 0)
+    Title.BackgroundTransparency = 1
+    Title.Text = "RISER CHAT"
+    Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+    Title.TextSize = 11
+    Title.Font = Enum.Font.GothamBold
+    Title.TextXAlignment = Enum.TextXAlignment.Left
+    Title.ZIndex = 201
+    Title.Parent = Header
 
-local ChatTabBtn = Instance.new("TextButton")
-ChatTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
-ChatTabBtn.BackgroundTransparency = 1
-ChatTabBtn.Text = "CHAT"
-ChatTabBtn.TextColor3 = CurrentThemeColor
-ChatTabBtn.Font = Enum.Font.GothamBold
-ChatTabBtn.TextSize = 9
-ChatTabBtn.Active = true
-ChatTabBtn.ZIndex = 30
-ChatTabBtn.Parent = TabContainer
+    local TabContainer = Instance.new("Frame")
+    TabContainer.Size = UDim2.new(0, 200, 0, 30)
+    TabContainer.Position = UDim2.new(1, -205, 0, 7)
+    TabContainer.BackgroundColor3 = SecondaryBG
+    TabContainer.Active = true
+    TabContainer.ZIndex = 201
+    TabContainer.Parent = Header
+    local TCInfo = Instance.new("UICorner"); TCInfo.CornerRadius = UDim.new(0,8); TCInfo.Parent = TabContainer
 
-local SettingsTabBtn = Instance.new("TextButton")
-SettingsTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
-SettingsTabBtn.Position = UDim2.new(0.5, 0, 0, 0)
-SettingsTabBtn.BackgroundTransparency = 1
-SettingsTabBtn.Text = "SETTINGS"
-SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
-SettingsTabBtn.Font = Enum.Font.GothamBold
-SettingsTabBtn.TextSize = 9
-SettingsTabBtn.Active = true
-SettingsTabBtn.ZIndex = 30
-SettingsTabBtn.Parent = TabContainer
+    ChatTabBtn = Instance.new("TextButton")
+    ChatTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
+    ChatTabBtn.BackgroundTransparency = 1
+    ChatTabBtn.Text = "CHAT"
+    ChatTabBtn.TextColor3 = CurrentThemeColor
+    ChatTabBtn.Font = Enum.Font.GothamBold
+    ChatTabBtn.TextSize = 9
+    ChatTabBtn.Active = true
+    ChatTabBtn.ZIndex = 202
+    ChatTabBtn.Parent = TabContainer
 
--- Drag hanya dari Header (supaya tombol body tidak ketutup)
-local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
-Header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        dragging = true
-        dragStart = input.Position
-        startPos = MainFrame.Position
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
-        end)
-    end
-end)
-Header.InputChanged:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-        dragInput = input
-    end
-end)
-UserInputService.InputChanged:Connect(function(input)
-    if input == dragInput and dragging then
-        local delta = input.Position - dragStart
-        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-    end
-end)
+    SettingsTabBtn = Instance.new("TextButton")
+    SettingsTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
+    SettingsTabBtn.Position = UDim2.new(0.5, 0, 0, 0)
+    SettingsTabBtn.BackgroundTransparency = 1
+    SettingsTabBtn.Text = "SETTINGS"
+    SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+    SettingsTabBtn.Font = Enum.Font.GothamBold
+    SettingsTabBtn.TextSize = 9
+    SettingsTabBtn.Active = true
+    SettingsTabBtn.ZIndex = 202
+    SettingsTabBtn.Parent = TabContainer
+
+    -- Drag hanya dari Header
+    local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
+    Header.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = MainFrame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            end)
+        end
+    end)
+    Header.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if input == dragInput and dragging then
+            local delta = input.Position - dragStart
+            MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+end
+
+local ok, err = pcall(buildHeaderAndTabs)
+if not ok then warn("[RISER CHAT V67] buildHeaderAndTabs error:", err) end
+print("[RISER CHAT V67] Header built:", ok)
 
 --====================================================
 -- CHAT CONTENT
 --====================================================
-local ChatContentFrame = Instance.new("Frame", MainFrame)
-ChatContentFrame.Size = UDim2.new(1, 0, 1, -45)
-ChatContentFrame.Position = UDim2.new(0, 0, 0, 45)
-ChatContentFrame.BackgroundTransparency = 1
-ChatContentFrame.Active = true
-ChatContentFrame.ZIndex = 15
+local function buildChatContent()
+    ChatContentFrame = Instance.new("Frame", MainFrame)
+    ChatContentFrame.Size = UDim2.new(1, 0, 1, -45)
+    ChatContentFrame.Position = UDim2.new(0, 0, 0, 45)
+    ChatContentFrame.BackgroundTransparency = 1
+    ChatContentFrame.Active = true
+    ChatContentFrame.ZIndex = 200
 
-local ChatDisplay = Instance.new("ScrollingFrame")
-ChatDisplay.Size = UDim2.new(1, -30, 1, -110)
-ChatDisplay.Position = UDim2.new(0, 15, 0, 5)
-ChatDisplay.BackgroundTransparency = 1
-ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, 0)
-ChatDisplay.ScrollBarThickness = 2
-ChatDisplay.ZIndex = 15
-ChatDisplay.Parent = ChatContentFrame
+    ChatDisplay = Instance.new("ScrollingFrame")
+    ChatDisplay.Size = UDim2.new(1, -30, 1, -110)
+    ChatDisplay.Position = UDim2.new(0, 15, 0, 5)
+    ChatDisplay.BackgroundTransparency = 1
+    ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, 50)
+    ChatDisplay.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    ChatDisplay.ScrollBarThickness = 2
+    ChatDisplay.ZIndex = 210
+    ChatDisplay.Parent = ChatContentFrame
 
-local UIListLayout = Instance.new("UIListLayout")
-UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-UIListLayout.Padding = UDim.new(0, 8)
-UIListLayout.Parent = ChatDisplay
+    UIListLayout = Instance.new("UIListLayout")
+    UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    UIListLayout.Padding = UDim.new(0, 8)
+    UIListLayout.Parent = ChatDisplay
 
--- Sticker Panel
-local StickerPanel = Instance.new("Frame")
-StickerPanel.Size = UDim2.new(1, -30, 0, 180)
-StickerPanel.Position = UDim2.new(0, 15, 1, 10)
-StickerPanel.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-StickerPanel.Visible = false
-StickerPanel.ClipsDescendants = true
-StickerPanel.Active = true
-StickerPanel.ZIndex = 100
-StickerPanel.Parent = ChatContentFrame
+    -- Sticker panel
+    StickerPanel = Instance.new("Frame")
+    StickerPanel.Size = UDim2.new(1, -30, 0, 180)
+    StickerPanel.Position = UDim2.new(0, 15, 1, 10)
+    StickerPanel.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+    StickerPanel.Visible = false
+    StickerPanel.ClipsDescendants = true
+    StickerPanel.Active = true
+    StickerPanel.ZIndex = 500
+    StickerPanel.Parent = ChatContentFrame
+    local SPCorn = Instance.new("UICorner"); SPCorn.CornerRadius = UDim.new(0, 10); SPCorn.Parent = StickerPanel
+    local SPStroke = Instance.new("UIStroke"); SPStroke.Thickness = 1.5; SPStroke.Color = CurrentThemeColor; SPStroke.Parent = StickerPanel
+    table.insert(ThemeObjects.Strokes, SPStroke)
 
-local SPCorn = Instance.new("UICorner"); SPCorn.CornerRadius = UDim.new(0, 10); SPCorn.Parent = StickerPanel
-local SPStroke = Instance.new("UIStroke"); SPStroke.Thickness = 1.5; SPStroke.Color = CurrentThemeColor; SPStroke.Parent = StickerPanel
-table.insert(ThemeObjects.Strokes, SPStroke)
+    local PanelHeaderTitle = Instance.new("TextLabel")
+    PanelHeaderTitle.Size = UDim2.new(1, 0, 0, 28)
+    PanelHeaderTitle.BackgroundTransparency = 1
+    PanelHeaderTitle.Text = "STICKER LIBRARY"
+    PanelHeaderTitle.Font = Enum.Font.GothamBold
+    PanelHeaderTitle.TextColor3 = Color3.fromRGB(180, 180, 190)
+    PanelHeaderTitle.TextSize = 11
+    PanelHeaderTitle.ZIndex = 501
+    PanelHeaderTitle.Parent = StickerPanel
 
-local PanelHeaderTitle = Instance.new("TextLabel")
-PanelHeaderTitle.Size = UDim2.new(1, 0, 0, 28)
-PanelHeaderTitle.BackgroundTransparency = 1
-PanelHeaderTitle.Text = "STICKER LIBRARY"
-PanelHeaderTitle.Font = Enum.Font.GothamBold
-PanelHeaderTitle.TextColor3 = Color3.fromRGB(180, 180, 190)
-PanelHeaderTitle.TextSize = 11
-PanelHeaderTitle.ZIndex = 101
-PanelHeaderTitle.Parent = StickerPanel
+    StickerScroller = Instance.new("ScrollingFrame")
+    StickerScroller.Size = UDim2.new(1, -10, 1, -32)
+    StickerScroller.Position = UDim2.new(0, 5, 0, 28)
+    StickerScroller.BackgroundTransparency = 1
+    StickerScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
+    StickerScroller.ScrollBarThickness = 4
+    StickerScroller.ZIndex = 501
+    StickerScroller.Parent = StickerPanel
 
-local StickerScroller = Instance.new("ScrollingFrame")
-StickerScroller.Size = UDim2.new(1, -10, 1, -32)
-StickerScroller.Position = UDim2.new(0, 5, 0, 28)
-StickerScroller.BackgroundTransparency = 1
-StickerScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
-StickerScroller.ScrollBarThickness = 4
-StickerScroller.ZIndex = 101
-StickerScroller.Parent = StickerPanel
+    StickerLayout = Instance.new("UIGridLayout")
+    StickerLayout.CellSize = UDim2.new(0, 85, 0, 85)
+    StickerLayout.CellPadding = UDim.new(0, 15, 0, 15)
+    StickerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    StickerLayout.SortOrder = Enum.SortOrder.LayoutOrder
+    StickerLayout.Parent = StickerScroller
 
-local StickerLayout = Instance.new("UIGridLayout")
-StickerLayout.CellSize = UDim2.new(0, 85, 0, 85)
-StickerLayout.CellPadding = UDim.new(0, 15, 0, 15)
-StickerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
-StickerLayout.SortOrder = Enum.SortOrder.LayoutOrder
-StickerLayout.Parent = StickerScroller
+    InputBar = Instance.new("Frame")
+    InputBar.Size = UDim2.new(1, -30, 0, 42)
+    InputBar.Position = UDim2.new(0, 15, 1, -52)
+    InputBar.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+    InputBar.Active = true
+    InputBar.ZIndex = 300
+    InputBar.Parent = ChatContentFrame
+    local InputCorner = Instance.new("UICorner"); InputCorner.CornerRadius = UDim.new(0, 20); InputCorner.Parent = InputBar
+    local InputStroke = Instance.new("UIStroke"); InputStroke.Thickness = 1.5; InputStroke.Color = CurrentThemeColor; InputStroke.Parent = InputBar
+    table.insert(ThemeObjects.Strokes, InputBar)
 
--- Input bar
-local InputBar = Instance.new("Frame")
-InputBar.Size = UDim2.new(1, -30, 0, 42)
-InputBar.Position = UDim2.new(0, 15, 1, -52)
-InputBar.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-InputBar.Active = true
-InputBar.ZIndex = 30
-InputBar.Parent = ChatContentFrame
+    ImageMenuBtn = Instance.new("TextButton")
+    ImageMenuBtn.Size = UDim2.new(0, 32, 0, 32)
+    ImageMenuBtn.Position = UDim2.new(0, 6, 0, 5)
+    ImageMenuBtn.BackgroundTransparency = 1
+    ImageMenuBtn.Text = "📁"
+    ImageMenuBtn.TextSize = 16
+    ImageMenuBtn.Active = true
+    ImageMenuBtn.ZIndex = 320
+    ImageMenuBtn.Parent = InputBar
 
-local InputCorner = Instance.new("UICorner"); InputCorner.CornerRadius = UDim.new(0, 20); InputCorner.Parent = InputBar
-local InputStroke = Instance.new("UIStroke"); InputStroke.Thickness = 1.5; InputStroke.Color = CurrentThemeColor; InputStroke.Parent = InputBar
-table.insert(ThemeObjects.Strokes, InputBar)
+    TextBox = Instance.new("TextBox")
+    TextBox.Size = UDim2.new(1, -110, 1, 0)
+    TextBox.Position = UDim2.new(0, 45, 0, 0)
+    TextBox.BackgroundTransparency = 1
+    TextBox.PlaceholderText = "Ketik pesan... (/help)"
+    TextBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+    TextBox.Text = ""
+    TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TextBox.Font = Enum.Font.Gotham
+    TextBox.TextSize = 13
+    TextBox.TextXAlignment = Enum.TextXAlignment.Left
+    TextBox.ZIndex = 310
+    TextBox.Parent = InputBar
 
-local ImageMenuBtn = Instance.new("TextButton")
-ImageMenuBtn.Size = UDim2.new(0, 32, 0, 32)
-ImageMenuBtn.Position = UDim2.new(0, 6, 0, 5)
-ImageMenuBtn.BackgroundTransparency = 1
-ImageMenuBtn.Text = "📁"
-ImageMenuBtn.TextSize = 16
-ImageMenuBtn.Active = true
-ImageMenuBtn.ZIndex = 50
-ImageMenuBtn.Parent = InputBar
+    SendBtn = Instance.new("TextButton")
+    SendBtn.Size = UDim2.new(0, 32, 0, 32)
+    SendBtn.Position = UDim2.new(1, -38, 0, 5)
+    SendBtn.BackgroundColor3 = CurrentThemeColor
+    SendBtn.Text = "↑"
+    SendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    SendBtn.Font = Enum.Font.GothamBold
+    SendBtn.TextSize = 16
+    SendBtn.Active = true
+    SendBtn.ZIndex = 320
+    SendBtn.Parent = InputBar
+    local SendCorner = Instance.new("UICorner"); SendCorner.CornerRadius = UDim.new(1, 0); SendCorner.Parent = SendBtn
+    table.insert(ThemeObjects.Backgrounds, SendBtn)
+end
 
-local TextBox = Instance.new("TextBox")
-TextBox.Size = UDim2.new(1, -110, 1, 0)
-TextBox.Position = UDim2.new(0, 45, 0, 0)
-TextBox.BackgroundTransparency = 1
-TextBox.PlaceholderText = "Ketik pesan... (/help)"
-TextBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-TextBox.Text = ""
-TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-TextBox.Font = Enum.Font.Gotham
-TextBox.TextSize = 13
-TextBox.TextXAlignment = Enum.TextXAlignment.Left
-TextBox.ClearTextOnFocus = false
-TextBox.ZIndex = 50
-TextBox.Parent = InputBar
-
-local SendBtn = Instance.new("TextButton")
-SendBtn.Size = UDim2.new(0, 32, 0, 32)
-SendBtn.Position = UDim2.new(1, -38, 0, 5)
-SendBtn.BackgroundColor3 = CurrentThemeColor
-SendBtn.Text = "↑"
-SendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SendBtn.Font = Enum.Font.GothamBold
-SendBtn.TextSize = 16
-SendBtn.Active = true
-SendBtn.ZIndex = 50
-SendBtn.Parent = InputBar
-local SendCorner = Instance.new("UICorner"); SendCorner.CornerRadius = UDim.new(1, 0); SendCorner.Parent = SendBtn
-table.insert(ThemeObjects.Backgrounds, SendBtn)
+ok, err = pcall(buildChatContent)
+if not ok then warn("[RISER CHAT V67] buildChatContent error:", err) end
+print("[RISER CHAT V67] Chat content built:", ok)
 
 --====================================================
 -- SETTINGS CONTENT
 --====================================================
-local SettingsContentFrame = Instance.new("Frame", MainFrame)
-SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
-SettingsContentFrame.Position = UDim2.new(0, 0, 0, 45)
-SettingsContentFrame.BackgroundTransparency = 1
-SettingsContentFrame.Visible = false
-SettingsContentFrame.Active = true
-SettingsContentFrame.ZIndex = 15
+local function buildSettingsContent()
+    SettingsContentFrame = Instance.new("Frame", MainFrame)
+    SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
+    SettingsContentFrame.Position = UDim2.new(0, 0, 0, 45)
+    SettingsContentFrame.BackgroundTransparency = 1
+    SettingsContentFrame.Visible = false
+    SettingsContentFrame.Active = true
+    SettingsContentFrame.ZIndex = 200
 
-local SettingsScroll = Instance.new("ScrollingFrame")
-SettingsScroll.Size = UDim2.new(1, -30, 1, -20)
-SettingsScroll.Position = UDim2.new(0, 15, 0, 10)
-SettingsScroll.BackgroundTransparency = 1
-SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
-SettingsScroll.ScrollBarThickness = 3
-SettingsScroll.ScrollBarImageColor3 = CurrentThemeColor
-SettingsScroll.ZIndex = 15
-SettingsScroll.Parent = SettingsContentFrame
+    local SettingsScroll = Instance.new("ScrollingFrame")
+    SettingsScroll.Size = UDim2.new(1, -30, 1, -20)
+    SettingsScroll.Position = UDim2.new(0, 15, 0, 10)
+    SettingsScroll.BackgroundTransparency = 1
+    SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
+    SettingsScroll.ScrollBarThickness = 3
+    SettingsScroll.ScrollBarImageColor3 = CurrentThemeColor
+    SettingsScroll.ZIndex = 210
+    SettingsScroll.Parent = SettingsContentFrame
 
--- Section 1: Rename Self
-local Sec1 = Instance.new("Frame")
-Sec1.Size = UDim2.new(1, 0, 0, 120)
-Sec1.BackgroundColor3 = SecondaryBG
-Sec1.BorderSizePixel = 0
-Sec1.Active = true
-Sec1.ZIndex = 16
-Sec1.Parent = SettingsScroll
-local Sec1Corner = Instance.new("UICorner"); Sec1Corner.CornerRadius = UDim.new(0, 10); Sec1Corner.Parent = Sec1
+    -- Section 1: Rename self
+    local Sec1 = Instance.new("Frame")
+    Sec1.Size = UDim2.new(1, 0, 0, 120)
+    Sec1.BackgroundColor3 = SecondaryBG
+    Sec1.BorderSizePixel = 0
+    Sec1.Active = true
+    Sec1.ZIndex = 220
+    Sec1.Parent = SettingsScroll
+    local Sec1Corner = Instance.new("UICorner"); Sec1Corner.CornerRadius = UDim.new(0, 10); Sec1Corner.Parent = Sec1
 
-local Sec1Title = Instance.new("TextLabel")
-Sec1Title.Size = UDim2.new(1, -20, 0, 24)
-Sec1Title.Position = UDim2.new(0, 10, 0, 6)
-Sec1Title.BackgroundTransparency = 1
-Sec1Title.Text = "👤 RENAME DIRI SENDIRI"
-Sec1Title.TextColor3 = CurrentThemeColor
-Sec1Title.Font = Enum.Font.GothamBold
-Sec1Title.TextSize = 12
-Sec1Title.TextXAlignment = Enum.TextXAlignment.Left
-Sec1Title.ZIndex = 17
-Sec1Title.Parent = Sec1
+    local Sec1Title = Instance.new("TextLabel")
+    Sec1Title.Size = UDim2.new(1, -20, 0, 24)
+    Sec1Title.Position = UDim2.new(0, 10, 0, 6)
+    Sec1Title.BackgroundTransparency = 1
+    Sec1Title.Text = "👤 RENAME DIRI SENDIRI"
+    Sec1Title.TextColor3 = CurrentThemeColor
+    Sec1Title.Font = Enum.Font.GothamBold
+    Sec1Title.TextSize = 12
+    Sec1Title.TextXAlignment = Enum.TextXAlignment.Left
+    Sec1Title.ZIndex = 221
+    Sec1Title.Parent = Sec1
 
-local SelfInput = Instance.new("TextBox")
-SelfInput.Size = UDim2.new(1, -20, 0, 34)
-SelfInput.Position = UDim2.new(0, 10, 0, 34)
-SelfInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-SelfInput.PlaceholderText = "Username baru untuk dirimu..."
-SelfInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-SelfInput.Text = ""
-SelfInput.TextColor3 = Color3.fromRGB(255, 255, 255)
-SelfInput.Font = Enum.Font.Gotham
-SelfInput.TextSize = 12
-SelfInput.TextXAlignment = Enum.TextXAlignment.Left
-SelfInput.ClearTextOnFocus = false
-SelfInput.ZIndex = 17
-SelfInput.Parent = Sec1
-local SelfInputCorner = Instance.new("UICorner"); SelfInputCorner.CornerRadius = UDim.new(0, 6); SelfInputCorner.Parent = SelfInput
-local SelfInputPad = Instance.new("UIPadding"); SelfInputPad.PaddingLeft = UDim.new(0, 8); SelfInputPad.Parent = SelfInput
+    SelfInput = Instance.new("TextBox")
+    SelfInput.Size = UDim2.new(1, -20, 0, 34)
+    SelfInput.Position = UDim2.new(0, 10, 0, 34)
+    SelfInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+    SelfInput.PlaceholderText = "Username baru untuk dirimu..."
+    SelfInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+    SelfInput.Text = ""
+    SelfInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+    SelfInput.Font = Enum.Font.Gotham
+    SelfInput.TextSize = 12
+    SelfInput.TextXAlignment = Enum.TextXAlignment.Left
+    SelfInput.ZIndex = 221
+    SelfInput.Parent = Sec1
+    local SelfInputCorner = Instance.new("UICorner"); SelfInputCorner.CornerRadius = UDim.new(0, 6); SelfInputCorner.Parent = SelfInput
+    local SelfInputPad = Instance.new("UIPadding"); SelfInputPad.PaddingLeft = UDim.new(0, 8); SelfInputPad.Parent = SelfInput
 
-local SelfSaveBtn = Instance.new("TextButton")
-SelfSaveBtn.Size = UDim2.new(0, 140, 0, 30)
-SelfSaveBtn.Position = UDim2.new(0, 10, 0, 78)
-SelfSaveBtn.BackgroundColor3 = CurrentThemeColor
-SelfSaveBtn.Text = "💾 SIMPAN"
-SelfSaveBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SelfSaveBtn.Font = Enum.Font.GothamBold
-SelfSaveBtn.TextSize = 11
-SelfSaveBtn.Active = true
-SelfSaveBtn.ZIndex = 17
-SelfSaveBtn.Parent = Sec1
-local SelfSaveCorner = Instance.new("UICorner"); SelfSaveCorner.CornerRadius = UDim.new(0, 6); SelfSaveCorner.Parent = SelfSaveBtn
-table.insert(ThemeObjects.Backgrounds, SelfSaveBtn)
+    SelfSaveBtn = Instance.new("TextButton")
+    SelfSaveBtn.Size = UDim2.new(0, 140, 0, 30)
+    SelfSaveBtn.Position = UDim2.new(0, 10, 0, 78)
+    SelfSaveBtn.BackgroundColor3 = CurrentThemeColor
+    SelfSaveBtn.Text = "💾 SIMPAN"
+    SelfSaveBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    SelfSaveBtn.Font = Enum.Font.GothamBold
+    SelfSaveBtn.TextSize = 11
+    SelfSaveBtn.Active = true
+    SelfSaveBtn.ZIndex = 221
+    SelfSaveBtn.Parent = Sec1
+    local SelfSaveCorner = Instance.new("UICorner"); SelfSaveCorner.CornerRadius = UDim.new(0, 6); SelfSaveCorner.Parent = SelfSaveBtn
+    table.insert(ThemeObjects.Backgrounds, SelfSaveBtn)
 
-local SelfResetBtn = Instance.new("TextButton")
-SelfResetBtn.Size = UDim2.new(0, 140, 0, 30)
-SelfResetBtn.Position = UDim2.new(0, 160, 0, 78)
-SelfResetBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
-SelfResetBtn.Text = "🔄 RESET"
-SelfResetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SelfResetBtn.Font = Enum.Font.GothamBold
-SelfResetBtn.TextSize = 11
-SelfResetBtn.Active = true
-SelfResetBtn.ZIndex = 17
-SelfResetBtn.Parent = Sec1
-local SelfResetCorner = Instance.new("UICorner"); SelfResetCorner.CornerRadius = UDim.new(0, 6); SelfResetCorner.Parent = SelfResetBtn
+    SelfResetBtn = Instance.new("TextButton")
+    SelfResetBtn.Size = UDim2.new(0, 140, 0, 30)
+    SelfResetBtn.Position = UDim2.new(0, 160, 0, 78)
+    SelfResetBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    SelfResetBtn.Text = "🔄 RESET"
+    SelfResetBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    SelfResetBtn.Font = Enum.Font.GothamBold
+    SelfResetBtn.TextSize = 11
+    SelfResetBtn.Active = true
+    SelfResetBtn.ZIndex = 221
+    SelfResetBtn.Parent = Sec1
+    local SelfResetCorner = Instance.new("UICorner"); SelfResetCorner.CornerRadius = UDim.new(0, 6); SelfResetCorner.Parent = SelfResetBtn
 
--- Section 2: Spoof others
-local Sec2 = Instance.new("Frame")
-Sec2.Size = UDim2.new(1, 0, 0, 240)
-Sec2.Position = UDim2.new(0, 0, 0, 130)
-Sec2.BackgroundColor3 = SecondaryBG
-Sec2.BorderSizePixel = 0
-Sec2.Active = true
-Sec2.ZIndex = 16
-Sec2.Parent = SettingsScroll
-local Sec2Corner = Instance.new("UICorner"); Sec2Corner.CornerRadius = UDim.new(0, 10); Sec2Corner.Parent = Sec2
+    -- Section 2: Spoof
+    local Sec2 = Instance.new("Frame")
+    Sec2.Size = UDim2.new(1, 0, 0, 240)
+    Sec2.Position = UDim2.new(0, 0, 0, 130)
+    Sec2.BackgroundColor3 = SecondaryBG
+    Sec2.BorderSizePixel = 0
+    Sec2.Active = true
+    Sec2.ZIndex = 220
+    Sec2.Parent = SettingsScroll
+    local Sec2Corner = Instance.new("UICorner"); Sec2Corner.CornerRadius = UDim.new(0, 10); Sec2Corner.Parent = Sec2
 
-local Sec2Title = Instance.new("TextLabel")
-Sec2Title.Size = UDim2.new(1, -20, 0, 24)
-Sec2Title.Position = UDim2.new(0, 10, 0, 6)
-Sec2Title.BackgroundTransparency = 1
-Sec2Title.Text = "🎭 SPOOF NAMA USER LAIN (GLOBAL)"
-Sec2Title.TextColor3 = Color3.fromRGB(255, 100, 100)
-Sec2Title.Font = Enum.Font.GothamBold
-Sec2Title.TextSize = 12
-Sec2Title.TextXAlignment = Enum.TextXAlignment.Left
-Sec2Title.ZIndex = 17
-Sec2Title.Parent = Sec2
+    local Sec2Title = Instance.new("TextLabel")
+    Sec2Title.Size = UDim2.new(1, -20, 0, 24)
+    Sec2Title.Position = UDim2.new(0, 10, 0, 6)
+    Sec2Title.BackgroundTransparency = 1
+    Sec2Title.Text = "🎭 SPOOF NAMA USER LAIN (GLOBAL)"
+    Sec2Title.TextColor3 = Color3.fromRGB(255, 100, 100)
+    Sec2Title.Font = Enum.Font.GothamBold
+    Sec2Title.TextSize = 12
+    Sec2Title.TextXAlignment = Enum.TextXAlignment.Left
+    Sec2Title.ZIndex = 221
+    Sec2Title.Parent = Sec2
 
-local SpoofInfo = Instance.new("TextLabel")
-SpoofInfo.Size = UDim2.new(1, -20, 0, 16)
-SpoofInfo.Position = UDim2.new(0, 10, 0, 30)
-SpoofInfo.BackgroundTransparency = 1
-SpoofInfo.Text = "Isi target (username Roblox/display) + nama palsu"
-SpoofInfo.TextColor3 = Color3.fromRGB(180, 180, 190)
-SpoofInfo.Font = Enum.Font.Gotham
-SpoofInfo.TextSize = 10
-SpoofInfo.TextXAlignment = Enum.TextXAlignment.Left
-SpoofInfo.ZIndex = 17
-SpoofInfo.Parent = Sec2
+    local SpoofInfo = Instance.new("TextLabel")
+    SpoofInfo.Size = UDim2.new(1, -20, 0, 16)
+    SpoofInfo.Position = UDim2.new(0, 10, 0, 30)
+    SpoofInfo.BackgroundTransparency = 1
+    SpoofInfo.Text = "Isi target (username Roblox/display) + nama palsu"
+    SpoofInfo.TextColor3 = Color3.fromRGB(180, 180, 190)
+    SpoofInfo.Font = Enum.Font.Gotham
+    SpoofInfo.TextSize = 10
+    SpoofInfo.TextXAlignment = Enum.TextXAlignment.Left
+    SpoofInfo.ZIndex = 221
+    SpoofInfo.Parent = Sec2
 
-local TargetInput = Instance.new("TextBox")
-TargetInput.Size = UDim2.new(0.5, -15, 0, 32)
-TargetInput.Position = UDim2.new(0, 10, 0, 50)
-TargetInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-TargetInput.PlaceholderText = "Target (misal: CoDev)"
-TargetInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-TargetInput.Text = ""
-TargetInput.TextColor3 = Color3.fromRGB(255, 255, 255)
-TargetInput.Font = Enum.Font.Gotham
-TargetInput.TextSize = 11
-TargetInput.TextXAlignment = Enum.TextXAlignment.Left
-TargetInput.ClearTextOnFocus = false
-TargetInput.ZIndex = 17
-TargetInput.Parent = Sec2
-local TargetCorner = Instance.new("UICorner"); TargetCorner.CornerRadius = UDim.new(0, 6); TargetCorner.Parent = TargetInput
-local TargetPad = Instance.new("UIPadding"); TargetPad.PaddingLeft = UDim.new(0, 8); TargetPad.Parent = TargetInput
+    TargetInput = Instance.new("TextBox")
+    TargetInput.Size = UDim2.new(0.5, -15, 0, 32)
+    TargetInput.Position = UDim2.new(0, 10, 0, 50)
+    TargetInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+    TargetInput.PlaceholderText = "Target (misal: CoDev)"
+    TargetInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+    TargetInput.Text = ""
+    TargetInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+    TargetInput.Font = Enum.Font.Gotham
+    TargetInput.TextSize = 11
+    TargetInput.TextXAlignment = Enum.TextXAlignment.Left
+    TargetInput.ZIndex = 221
+    TargetInput.Parent = Sec2
+    local TargetCorner = Instance.new("UICorner"); TargetCorner.CornerRadius = UDim.new(0, 6); TargetCorner.Parent = TargetInput
+    local TargetPad = Instance.new("UIPadding"); TargetPad.PaddingLeft = UDim.new(0, 8); TargetPad.Parent = TargetInput
 
-local FakeInput = Instance.new("TextBox")
-FakeInput.Size = UDim2.new(0.5, -15, 0, 32)
-FakeInput.Position = UDim2.new(0.5, 5, 0, 50)
-FakeInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-FakeInput.PlaceholderText = "Nama palsu"
-FakeInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-FakeInput.Text = ""
-FakeInput.TextColor3 = Color3.fromRGB(255, 255, 255)
-FakeInput.Font = Enum.Font.Gotham
-FakeInput.TextSize = 11
-FakeInput.TextXAlignment = Enum.TextXAlignment.Left
-FakeInput.ClearTextOnFocus = false
-FakeInput.ZIndex = 17
-FakeInput.Parent = Sec2
-local FakeCorner = Instance.new("UICorner"); FakeCorner.CornerRadius = UDim.new(0, 6); FakeCorner.Parent = FakeInput
-local FakePad = Instance.new("UIPadding"); FakePad.PaddingLeft = UDim.new(0, 8); FakePad.Parent = FakeInput
+    FakeInput = Instance.new("TextBox")
+    FakeInput.Size = UDim2.new(0.5, -15, 0, 32)
+    FakeInput.Position = UDim2.new(0.5, 5, 0, 50)
+    FakeInput.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+    FakeInput.PlaceholderText = "Nama palsu"
+    FakeInput.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+    FakeInput.Text = ""
+    FakeInput.TextColor3 = Color3.fromRGB(255, 255, 255)
+    FakeInput.Font = Enum.Font.Gotham
+    FakeInput.TextSize = 11
+    FakeInput.TextXAlignment = Enum.TextXAlignment.Left
+    FakeInput.ZIndex = 221
+    FakeInput.Parent = Sec2
+    local FakeCorner = Instance.new("UICorner"); FakeCorner.CornerRadius = UDim.new(0, 6); FakeCorner.Parent = FakeInput
+    local FakePad = Instance.new("UIPadding"); FakePad.PaddingLeft = UDim.new(0, 8); FakePad.Parent = FakeInput
 
-local AddSpoofBtn = Instance.new("TextButton")
-AddSpoofBtn.Size = UDim2.new(0, 140, 0, 30)
-AddSpoofBtn.Position = UDim2.new(0, 10, 0, 90)
-AddSpoofBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
-AddSpoofBtn.Text = "➕ TAMBAH SPOOF"
-AddSpoofBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-AddSpoofBtn.Font = Enum.Font.GothamBold
-AddSpoofBtn.TextSize = 11
-AddSpoofBtn.Active = true
-AddSpoofBtn.ZIndex = 17
-AddSpoofBtn.Parent = Sec2
-local AddSpoofCorner = Instance.new("UICorner"); AddSpoofCorner.CornerRadius = UDim.new(0, 6); AddSpoofCorner.Parent = AddSpoofBtn
+    AddSpoofBtn = Instance.new("TextButton")
+    AddSpoofBtn.Size = UDim2.new(0, 140, 0, 30)
+    AddSpoofBtn.Position = UDim2.new(0, 10, 0, 90)
+    AddSpoofBtn.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+    AddSpoofBtn.Text = "➕ TAMBAH SPOOF"
+    AddSpoofBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    AddSpoofBtn.Font = Enum.Font.GothamBold
+    AddSpoofBtn.TextSize = 11
+    AddSpoofBtn.Active = true
+    AddSpoofBtn.ZIndex = 221
+    AddSpoofBtn.Parent = Sec2
+    local AddSpoofCorner = Instance.new("UICorner"); AddSpoofCorner.CornerRadius = UDim.new(0, 6); AddSpoofCorner.Parent = AddSpoofBtn
 
-local ClearAllSpoofBtn = Instance.new("TextButton")
-ClearAllSpoofBtn.Size = UDim2.new(0, 140, 0, 30)
-ClearAllSpoofBtn.Position = UDim2.new(0, 160, 0, 90)
-ClearAllSpoofBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
-ClearAllSpoofBtn.Text = "🗑️ HAPUS SEMUA"
-ClearAllSpoofBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ClearAllSpoofBtn.Font = Enum.Font.GothamBold
-ClearAllSpoofBtn.TextSize = 11
-ClearAllSpoofBtn.Active = true
-ClearAllSpoofBtn.ZIndex = 17
-ClearAllSpoofBtn.Parent = Sec2
-local ClearAllCorner = Instance.new("UICorner"); ClearAllCorner.CornerRadius = UDim.new(0, 6); ClearAllCorner.Parent = ClearAllSpoofBtn
+    ClearAllSpoofBtn = Instance.new("TextButton")
+    ClearAllSpoofBtn.Size = UDim2.new(0, 140, 0, 30)
+    ClearAllSpoofBtn.Position = UDim2.new(0, 160, 0, 90)
+    ClearAllSpoofBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+    ClearAllSpoofBtn.Text = "🗑️ HAPUS SEMUA"
+    ClearAllSpoofBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    ClearAllSpoofBtn.Font = Enum.Font.GothamBold
+    ClearAllSpoofBtn.TextSize = 11
+    ClearAllSpoofBtn.Active = true
+    ClearAllSpoofBtn.ZIndex = 221
+    ClearAllSpoofBtn.Parent = Sec2
+    local ClearAllCorner = Instance.new("UICorner"); ClearAllCorner.CornerRadius = UDim.new(0, 6); ClearAllCorner.Parent = ClearAllSpoofBtn
 
-local SpoofListLabel = Instance.new("TextLabel")
-SpoofListLabel.Size = UDim2.new(1, -20, 0, 100)
-SpoofListLabel.Position = UDim2.new(0, 10, 0, 130)
-SpoofListLabel.BackgroundTransparency = 1
-SpoofListLabel.Text = "Spoof aktif: (kosong)"
-SpoofListLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
-SpoofListLabel.Font = Enum.Font.Gotham
-SpoofListLabel.TextSize = 10
-SpoofListLabel.TextXAlignment = Enum.TextXAlignment.Left
-SpoofListLabel.TextWrapped = true
-SpoofListLabel.TextYAlignment = Enum.TextYAlignment.Top
-SpoofListLabel.ZIndex = 17
-SpoofListLabel.Parent = Sec2
+    SpoofListLabel = Instance.new("TextLabel")
+    SpoofListLabel.Size = UDim2.new(1, -20, 0, 100)
+    SpoofListLabel.Position = UDim2.new(0, 10, 0, 130)
+    SpoofListLabel.BackgroundTransparency = 1
+    SpoofListLabel.Text = "Spoof aktif: (kosong)"
+    SpoofListLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
+    SpoofListLabel.Font = Enum.Font.Gotham
+    SpoofListLabel.TextSize = 10
+    SpoofListLabel.TextXAlignment = Enum.TextXAlignment.Left
+    SpoofListLabel.TextWrapped = true
+    SpoofListLabel.TextYAlignment = Enum.TextYAlignment.Top
+    SpoofListLabel.ZIndex = 221
+    SpoofListLabel.Parent = Sec2
 
--- Section 3: identity info
-local Sec3 = Instance.new("Frame")
-Sec3.Size = UDim2.new(1, 0, 0, 60)
-Sec3.Position = UDim2.new(0, 0, 0, 380)
-Sec3.BackgroundColor3 = SecondaryBG
-Sec3.BorderSizePixel = 0
-Sec3.Active = true
-Sec3.ZIndex = 16
-Sec3.Parent = SettingsScroll
-local Sec3Corner = Instance.new("UICorner"); Sec3Corner.CornerRadius = UDim.new(0, 10); Sec3Corner.Parent = Sec3
+    -- Section 3: identity
+    local Sec3 = Instance.new("Frame")
+    Sec3.Size = UDim2.new(1, 0, 0, 60)
+    Sec3.Position = UDim2.new(0, 0, 0, 380)
+    Sec3.BackgroundColor3 = SecondaryBG
+    Sec3.BorderSizePixel = 0
+    Sec3.Active = true
+    Sec3.ZIndex = 220
+    Sec3.Parent = SettingsScroll
+    local Sec3Corner = Instance.new("UICorner"); Sec3Corner.CornerRadius = UDim.new(0, 10); Sec3Corner.Parent = Sec3
 
-local IdentityLabel = Instance.new("TextLabel")
-IdentityLabel.Size = UDim2.new(1, -20, 1, 0)
-IdentityLabel.Position = UDim2.new(0, 10, 0, 0)
-IdentityLabel.BackgroundTransparency = 1
-IdentityLabel.Text = "Identity: " .. LocalPlayer.DisplayName
-IdentityLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
-IdentityLabel.Font = Enum.Font.GothamMedium
-IdentityLabel.TextSize = 11
-IdentityLabel.TextXAlignment = Enum.TextXAlignment.Left
-IdentityLabel.ZIndex = 17
-IdentityLabel.Parent = Sec3
+    IdentityLabel = Instance.new("TextLabel")
+    IdentityLabel.Size = UDim2.new(1, -20, 1, 0)
+    IdentityLabel.Position = UDim2.new(0, 10, 0, 0)
+    IdentityLabel.BackgroundTransparency = 1
+    IdentityLabel.Text = "Identity: " .. LocalPlayer.DisplayName
+    IdentityLabel.TextColor3 = Color3.fromRGB(200, 200, 210)
+    IdentityLabel.Font = Enum.Font.GothamMedium
+    IdentityLabel.TextSize = 11
+    IdentityLabel.TextXAlignment = Enum.TextXAlignment.Left
+    IdentityLabel.ZIndex = 221
+    IdentityLabel.Parent = Sec3
+end
+
+ok, err = pcall(buildSettingsContent)
+if not ok then warn("[RISER CHAT V67] buildSettingsContent error:", err) end
+print("[RISER CHAT V67] Settings content built:", ok)
 
 --====================================================
 -- CORE UTILITIES
@@ -798,7 +813,6 @@ addMessageToUI = function(sender, text, userId, isSystem)
     sender = (sender and sender ~= "") and sender or "User"
     text = text or ""
 
-    -- Apply spoof
     local displaySender = sender
     if SpoofMap[string.lower(sender)] then
         displaySender = SpoofMap[string.lower(sender)]
@@ -808,7 +822,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
     MsgFrame.Size = UDim2.new(1, 0, 0, 0)
     MsgFrame.AutomaticSize = Enum.AutomaticSize.Y
     MsgFrame.BackgroundTransparency = 1
-    MsgFrame.ZIndex = 15
+    MsgFrame.ZIndex = 211
     MsgFrame.Parent = ChatDisplay
 
     local Padding = Instance.new("UIPadding")
@@ -826,7 +840,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
         MiniAvatar.Position = UDim2.new(0, -30, 0, 2)
         MiniAvatar.BackgroundColor3 = SecondaryBG
         MiniAvatar.Image = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=48&h=48"
-        MiniAvatar.ZIndex = 16
+        MiniAvatar.ZIndex = 212
         MiniAvatar.Parent = MsgFrame
         local MACorner = Instance.new("UICorner"); MACorner.CornerRadius = UDim.new(1,0); MACorner.Parent = MiniAvatar
         local matchPlr = Players:GetPlayerByUserId(userId)
@@ -850,7 +864,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
         Label.TextXAlignment = Enum.TextXAlignment.Left
         Label.TextWrapped = true
         Label.RichText = true
-        Label.ZIndex = 16
+        Label.ZIndex = 212
         Label.Parent = MsgFrame
         Label.TextColor3 = CurrentThemeColor
         table.insert(ThemeObjects.Texts, Label)
@@ -863,7 +877,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
         Label.Font = Enum.Font.GothamMedium
         Label.TextXAlignment = Enum.TextXAlignment.Left
         Label.RichText = true
-        Label.ZIndex = 16
+        Label.ZIndex = 212
         Label.Parent = MsgFrame
 
         local nameHex = getUserColor(userId, displaySender)
@@ -876,7 +890,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
             SharedImg.BackgroundColor3 = SecondaryBG
             SharedImg.Image = text
             SharedImg.ScaleType = Enum.ScaleType.Fit
-            SharedImg.ZIndex = 16
+            SharedImg.ZIndex = 212
             SharedImg.Parent = MsgFrame
             local SICorn = Instance.new("UICorner"); SICorn.CornerRadius = UDim.new(0, 8); SICorn.Parent = SharedImg
             local Spacer = Instance.new("Frame")
@@ -895,7 +909,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
             TextBlock.TextXAlignment = Enum.TextXAlignment.Left
             TextBlock.TextWrapped = true
             TextBlock.Text = text
-            TextBlock.ZIndex = 16
+            TextBlock.ZIndex = 212
             TextBlock.Parent = MsgFrame
             local Spacer = Instance.new("Frame")
             Spacer.Size = UDim2.new(1,0,0,22)
@@ -960,9 +974,10 @@ sendSecretMessage = function(message, isSystemMsg)
 end
 
 --====================================================
--- FIREBASE POLLERS (NO CONTINUE)
+-- FIREBASE POLLERS
 --====================================================
 local function refreshSpoofListUI()
+    if not SpoofListLabel then return end
     local keys = {}
     for k, v in pairs(SpoofMap) do
         table.insert(keys, k .. " → " .. v)
@@ -1048,119 +1063,136 @@ end
 -- STICKERS
 --====================================================
 local StickerOpened = false
-for i, id in ipairs(baseStickers) do
-    local StkBtn = Instance.new("ImageButton")
-    StkBtn.Image = id
-    StkBtn.BackgroundColor3 = SecondaryBG
-    StkBtn.ScaleType = Enum.ScaleType.Fit
-    StkBtn.Active = true
-    StkBtn.ZIndex = 102
-    StkBtn.Parent = StickerLayout.Parent
-    local SBCorn = Instance.new("UICorner"); SBCorn.CornerRadius = UDim.new(0, 6); SBCorn.Parent = StkBtn
-    StkBtn.Activated:Connect(function()
-        StickerOpened = false
-        local closeTween = TweenService:Create(StickerPanel, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = UDim2.new(0, 15, 1, 10)})
-        closeTween:Play()
-        closeTween.Completed:Connect(function() if not StickerOpened then StickerPanel.Visible = false end end)
-        sendSecretMessage(id)
+if StickerLayout then
+    for i, id in ipairs(baseStickers) do
+        local StkBtn = Instance.new("ImageButton")
+        StkBtn.Image = id
+        StkBtn.BackgroundColor3 = SecondaryBG
+        StkBtn.ScaleType = Enum.ScaleType.Fit
+        StkBtn.Active = true
+        StkBtn.ZIndex = 502
+        StkBtn.Parent = StickerLayout.Parent
+        local SBCorn = Instance.new("UICorner"); SBCorn.CornerRadius = UDim.new(0, 6); SBCorn.Parent = StkBtn
+        StkBtn.Activated:Connect(function()
+            StickerOpened = false
+            local closeTween = TweenService:Create(StickerPanel, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = UDim2.new(0, 15, 1, 10)})
+            closeTween:Play()
+            closeTween.Completed:Connect(function() if not StickerOpened then StickerPanel.Visible = false end end)
+            sendSecretMessage(id)
+        end)
+    end
+    task.delay(0.1, function() StickerScroller.CanvasSize = UDim2.new(0, 0, 0, StickerLayout.AbsoluteContentSize.Y + 15) end)
+
+    ImageMenuBtn.Activated:Connect(function()
+        if not StickerOpened then
+            StickerOpened = true
+            StickerPanel.Visible = true
+            StickerPanel.Position = UDim2.new(0, 15, 1, 10)
+            TweenService:Create(StickerPanel, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 15, 1, -238)}):Play()
+        else
+            StickerOpened = false
+            local closeTween = TweenService:Create(StickerPanel, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = UDim2.new(0, 15, 1, 10)})
+            closeTween:Play()
+            closeTween.Completed:Connect(function() if not StickerOpened then StickerPanel.Visible = false end end)
+        end
     end)
 end
-task.delay(0.1, function() StickerScroller.CanvasSize = UDim2.new(0, 0, 0, StickerLayout.AbsoluteContentSize.Y + 15) end)
-
-ImageMenuBtn.Activated:Connect(function()
-    if not StickerOpened then
-        StickerOpened = true
-        StickerPanel.Visible = true
-        StickerPanel.Position = UDim2.new(0, 15, 1, 10)
-        TweenService:Create(StickerPanel, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Position = UDim2.new(0, 15, 1, -238)}):Play()
-    else
-        StickerOpened = false
-        local closeTween = TweenService:Create(StickerPanel, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Position = UDim2.new(0, 15, 1, 10)})
-        closeTween:Play()
-        closeTween.Completed:Connect(function() if not StickerOpened then StickerPanel.Visible = false end end)
-    end
-end)
 
 --====================================================
 -- SETTINGS EVENTS
 --====================================================
-SelfSaveBtn.Activated:Connect(function()
-    local input = SelfInput.Text
-    if input ~= "" then
-        CustomUsername = input
-        IdentityLabel.Text = "Identity: " .. input
-        addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Username diset ke: <b>" .. input .. "</b>", nil, true)
-    end
-end)
+if SelfSaveBtn then
+    SelfSaveBtn.Activated:Connect(function()
+        local input = SelfInput.Text
+        if input ~= "" then
+            CustomUsername = input
+            IdentityLabel.Text = "Identity: " .. input
+            addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Username diset ke: <b>" .. input .. "</b>", nil, true)
+        end
+    end)
+end
 
-SelfResetBtn.Activated:Connect(function()
-    CustomUsername = nil
-    SelfInput.Text = ""
-    IdentityLabel.Text = "Identity: " .. LocalPlayer.DisplayName
-    addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Username direset ke nama Roblox asli.", nil, true)
-end)
+if SelfResetBtn then
+    SelfResetBtn.Activated:Connect(function()
+        CustomUsername = nil
+        SelfInput.Text = ""
+        IdentityLabel.Text = "Identity: " .. LocalPlayer.DisplayName
+        addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Username direset ke nama Roblox asli.", nil, true)
+    end)
+end
 
-AddSpoofBtn.Activated:Connect(function()
-    local target = string.lower(TargetInput.Text)
-    local fake = FakeInput.Text
-    if target ~= "" and fake ~= "" then
-        SpoofMap[target] = fake
+if AddSpoofBtn then
+    AddSpoofBtn.Activated:Connect(function()
+        local target = string.lower(TargetInput.Text)
+        local fake = FakeInput.Text
+        if target ~= "" and fake ~= "" then
+            SpoofMap[target] = fake
+            refreshSpoofListUI()
+            task.spawn(function()
+                pcall(function()
+                    local url = string.gsub(FirebaseSpoofURL, ".json", "/" .. HttpService:UrlEncode(target) .. ".json")
+                    request_func({
+                        Url = url,
+                        Method = "PUT",
+                        Headers = {["Content-Type"] = "application/json"},
+                        Body = HttpService:JSONEncode(fake)
+                    })
+                end)
+            end)
+            addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Spoof ditambah: <b>" .. target .. "</b> → <b>" .. fake .. "</b>", nil, true)
+            TargetInput.Text = ""
+            FakeInput.Text = ""
+        end
+    end)
+end
+
+if ClearAllSpoofBtn then
+    ClearAllSpoofBtn.Activated:Connect(function()
+        SpoofMap = {}
         refreshSpoofListUI()
         task.spawn(function()
             pcall(function()
-                local url = string.gsub(FirebaseSpoofURL, ".json", "/" .. HttpService:UrlEncode(target) .. ".json")
                 request_func({
-                    Url = url,
+                    Url = FirebaseSpoofURL,
                     Method = "PUT",
                     Headers = {["Content-Type"] = "application/json"},
-                    Body = HttpService:JSONEncode(fake)
+                    Body = "null"
                 })
             end)
         end)
-        addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Spoof ditambah: <b>" .. target .. "</b> → <b>" .. fake .. "</b>", nil, true)
-        TargetInput.Text = ""
-        FakeInput.Text = ""
-    end
-end)
-
-ClearAllSpoofBtn.Activated:Connect(function()
-    SpoofMap = {}
-    refreshSpoofListUI()
-    task.spawn(function()
-        pcall(function()
-            request_func({
-                Url = FirebaseSpoofURL,
-                Method = "PUT",
-                Headers = {["Content-Type"] = "application/json"},
-                Body = "null"
-            })
-        end)
+        addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Semua spoof dihapus.", nil, true)
     end)
-    addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Semua spoof dihapus.", nil, true)
-end)
+end
 
 --====================================================
 -- TAB SWITCH
 --====================================================
 local function SwitchTab(tab)
-    ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
-    SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
-    ChatContentFrame.Visible = (tab == "Chat")
-    SettingsContentFrame.Visible = (tab == "Settings")
+    if ChatTabBtn then
+        ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
+    end
+    if SettingsTabBtn then
+        SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
+    end
+    if ChatContentFrame then ChatContentFrame.Visible = (tab == "Chat") end
+    if SettingsContentFrame then SettingsContentFrame.Visible = (tab == "Settings") end
 end
-ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
-SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
+if ChatTabBtn then ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end) end
+if SettingsTabBtn then SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end) end
 
 --====================================================
 -- SEND EVENTS
 --====================================================
-SendBtn.Activated:Connect(function() sendSecretMessage(TextBox.Text) end)
-TextBox.FocusLost:Connect(function(ep) if ep then sendSecretMessage(TextBox.Text) end end)
+if SendBtn then SendBtn.Activated:Connect(function() sendSecretMessage(TextBox.Text) end) end
+if TextBox then TextBox.FocusLost:Connect(function(ep) if ep then sendSecretMessage(TextBox.Text) end end) end
 
 --====================================================
 -- STARTUP
 --====================================================
 IsFullyLoaded = true
 addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Riser Chat connected. Server: " .. CurrentServerId, nil, true)
+addMessageToUI(nil, "⚡ <b>[SYSTEM] :</b> Ketik pesan di bawah, atau /help untuk support.", nil, true)
 startFirebasePoller()
 startSpoofPoller()
+
+print("[RISER CHAT V67] Startup complete. UI ready.")
