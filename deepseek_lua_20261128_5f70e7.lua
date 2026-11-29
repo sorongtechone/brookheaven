@@ -1,4 +1,4 @@
--- Delta Executor: RISER CHAT V64 (CHAT + STICKER + SETTINGS, GLOBAL SPOOF)
+-- Delta Executor: RISER CHAT V65 (CHAT + STICKER + SETTINGS, TANPA REGISTRY)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -33,65 +33,14 @@ local FirebaseURL = BASE_FB .. "SecretChat_" .. CurrentServerId .. ".json"
 local FirebaseTypingURL = BASE_FB .. "SecretTyping_" .. CurrentServerId .. ".json"
 local FirebaseSpoofURL = BASE_FB .. "SpoofMap_" .. CurrentServerId .. ".json"
 
-local AdminUsers = {
-    ["ARNAVKAGULAAM8"] = true,
-    ["MA5IABAAP"] = true,
-    ["_.4rnav_1xkzZ"] = true,
-    ["CoDev"] = true
-}
-local RGBRanks = {}
-local ChatBlackTags = { ["BATMAN"] = true }
-
+-- Warna nama user (simple palette)
 local LightColors = {"#FF8C8C", "#8CFF8C", "#D28CFF", "#FFFFFF", "#8CE6FF"}
 local function getUserColor(uId, sName)
     local num = uId or (sName and #sName) or 1
     return LightColors[(num % #LightColors) + 1]
 end
 
-local TagColors = {
-    ["CREATOR"] = "#00FFFF", ["DEVELOPER"] = "#FF0000", ["VIP"] = "#FF0000",
-    ["ADMIN"] = "#FF4500", ["STEPDADDY"] = "#A832A8", ["LEGEND"] = "#FFFF00",
-    ["STAR"] = "#E6E6FA", ["SIGMA"] = "#00FF00", ["KING"] = "#FFD700",
-    ["BADMOSH"] = "#FF1493", ["Youtuber"] = "#FF0000", ["BATMAN"] = "#000000",
-    ["ERROR"] = "#FF0000", ["MYSTICAL"] = "#800080", ["PREMIUM"] = "#FFD700",
-    ["NINJA"] = "#FF0000", ["WARRIOR"] = "#FF8C00", ["MIGHTY"] = "#FFD700",
-    ["FATHER"] = "#FFD700", ["FORBIDDEN"] = "#8B0000"
-}
-
-local ActiveRegistry = {
-    {Name = "jaw", Display = "4rnav_1xkzZ", Id = 11017676057, Score = 2500, Followers = 500, Tag = "CREATOR"},
-    {Name = "MA5IABAAP", Display = "4rnav_1xkzZ", Id = 11017676057, Score = 2500, Followers = 500, Tag = "FATHER"},
-    {Name = "_.hji", Display = "SASUKE", Id = 8950668715, Score = 2000, Followers = 150, Tag = "DEVELOPER"},
-    {Name = "CoDev", Display = "Quitted_Pinki", Id = 8458330319, Score = 1900, Followers = 19, Tag = "ADMIN"},
-    {Name = "viraat_shukla18", Display = "MAF1AxBOSSxVIRAAT", Id = 10810983412, Score = 1502, Followers = 120, Tag = "VIP"},
-    {Name = "ERvGxEXcXOwn_Aarav2", Display = "KAIZO", Id = 10851126765, Score = 1501, Followers = 95, Tag = "VIP"},
-    {Name = "DEVEL_DADA", Display = "AARAV", Id = 3037269372, Score = 1500, Followers = 110, Tag = "VIP"},
-    {Name = "cutie246769", Display = "MAF1AxPxM_JAYDEV", Id = 7510343590, Score = 1202, Followers = 85, Tag = "ADMIN"},
-    {Name = "SaktLonda125", Display = "4rnav_1xzK", Id = 11017676057, Score = 1201, Followers = 70, Tag = "ADMIN"},
-    {Name = "NAITIK877", Display = "SASUKE", Id = 8950668715, Score = 1200, Followers = 90, Tag = "DEVELOPER"},
-    {Name = "zenittttttOG", Display = "BxD_ZeNit", Id = 8515976898, Score = 1000, Followers = 250, Tag = "STEPDADDY"},
-    {Name = "farhankind123", Display = "NOT_ROLEX", Id = 9112677145, Score = 803, Followers = 310, Tag = "BATMAN"},
-    {Name = "IG132_YT", Display = "IshaxannXD", Id = 3676072545, Score = 802, Followers = 150, Tag = "PREMIUM"},
-    {Name = "The_KrakenHero", Display = "EGOxMAF1A_NOAH", Id = 8520604155, Score = 801, Followers = 420, Tag = "WARRIOR"},
-    {Name = "goumuan20", Display = "R3FL3XxCREATOR_SAM", Id = 7784898168, Score = 800, Followers = 185, Tag = "MIGHTY"},
-    {Name = "Legend", Display = "Legend", Id = 3604266732, Score = 750, Followers = 50, Tag = "STAR"},
-    {Name = "GOKU", Display = "GOKU", Id = 7754045814, Score = 1450, Followers = 100, Tag = "VIP"},
-    {Name = "DADA", Display = "DADA", Id = 8520604155, Score = 990, Followers = 200, Tag = "STEPDADDY"},
-    {Name = "Aayu_HuYwR", Display = "Aayu_HuYwR", Id = 9836303458, Score = 745, Followers = 45, Tag = "STAR"},
-    {Name = "LuvxS1r_Vijval", Display = "LuvxS1r_Vijval", Id = 3601075298, Score = 1100, Followers = 130, Tag = "SIGMA"},
-    {Name = "AIZEN", Display = "AIZEN", Id = 6070478549, Score = 740, Followers = 60, Tag = "STAR"},
-    {Name = "ANSHH", Display = "ANSHH", Id = 7191056893, Score = 1440, Followers = 90, Tag = "VIP"},
-    {Name = "BNJPxEASTxMLAxKD_RAY", Display = "BNJPxEASTxMLAxKD_RAY", Id = 8497716873, Score = 1300, Followers = 150, Tag = "KING"},
-    {Name = "HerS_Th0maS", Display = "HerS_Th0maS", Id = 7434523420, Score = 735, Followers = 40, Tag = "STAR"},
-    {Name = "Nick_Huyar.", Display = "Nick_Huyar.", Id = 10350814502, Score = 730, Followers = 35, Tag = "STAR"},
-    {Name = "Apkii_KashU", Display = "Apkii_KashU", Id = 7546960117, Score = 725, Followers = 30, Tag = "STAR"},
-    {Name = "HitX13_Aarav", Display = "HitX13_Aarav", Id = 3037269372, Score = 980, Followers = 180, Tag = "STEPDADDY"},
-    {Name = "RxOcoOwner_Manbir", Display = "RxOcoOwner_Manbir", Id = 8853393737, Score = 1430, Followers = 85, Tag = "VIP"},
-    {Name = "R1ckY", Display = "R1ckY", Id = 4667778680, Score = 1050, Followers = 115, Tag = "BADMOSH"},
-    {Name = "Arise", Display = "Arise", Id = 3018924979, Score = 1420, Followers = 80, Tag = "VIP"},
-    {Name = "Megatron", Display = "Megatron", Id = 7887867588, Score = 1250, Followers = 300, Tag = "Youtuber"},
-}
-
+-- Sticker library (30 slot)
 local baseStickers = {
     "rbxthumb://type=Asset&id=126155452969559&w=420&h=420",
     "rbxthumb://type=Asset&id=76528918733148&w=420&h=420",
@@ -130,6 +79,7 @@ local ThemeObjects = { Backgrounds = {}, Strokes = {}, Texts = {} }
 -- Forward declarations
 local sendNotification, addMessageToUI, sendSecretMessage, updateChatScroll, startFirebasePoller
 
+-- HTTP interceptor
 local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
 if not request_func then
     request_func = function(options)
@@ -158,7 +108,7 @@ local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SecretGlobalChat"
 ScreenGui.Parent = TargetGui
 ScreenGui.ResetOnSpawn = false
-ScreenGui.Enabled = true -- langsung muncul
+ScreenGui.Enabled = true
 
 local NotifGui = Instance.new("ScreenGui")
 NotifGui.Name = "SecretGlobalChat_Notifs"
@@ -273,7 +223,7 @@ UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
 
--- Context Menu (copy)
+-- Context menu (copy)
 local ContextMenu = Instance.new("Frame")
 ContextMenu.Size = UDim2.new(0, 130, 0, 35)
 ContextMenu.BackgroundColor3 = SecondaryBG
@@ -467,7 +417,7 @@ local SettingsScroll = Instance.new("ScrollingFrame")
 SettingsScroll.Size = UDim2.new(1, -30, 1, -20)
 SettingsScroll.Position = UDim2.new(0, 15, 0, 10)
 SettingsScroll.BackgroundTransparency = 1
-SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 700)
+SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
 SettingsScroll.ScrollBarThickness = 3
 SettingsScroll.ScrollBarImageColor3 = CurrentThemeColor
 SettingsScroll.Parent = SettingsContentFrame
@@ -532,7 +482,7 @@ local SelfResetCorner = Instance.new("UICorner"); SelfResetCorner.CornerRadius =
 
 -- Section 2: Spoof others
 local Sec2 = Instance.new("Frame")
-Sec2.Size = UDim2.new(1, 0, 0, 230)
+Sec2.Size = UDim2.new(1, 0, 0, 240)
 Sec2.Position = UDim2.new(0, 0, 0, 130)
 Sec2.BackgroundColor3 = SecondaryBG
 Sec2.BorderSizePixel = 0
@@ -616,7 +566,7 @@ ClearAllSpoofBtn.Parent = Sec2
 local ClearAllCorner = Instance.new("UICorner"); ClearAllCorner.CornerRadius = UDim.new(0, 6); ClearAllCorner.Parent = ClearAllSpoofBtn
 
 local SpoofListLabel = Instance.new("TextLabel")
-SpoofListLabel.Size = UDim2.new(1, -20, 0, 18)
+SpoofListLabel.Size = UDim2.new(1, -20, 0, 100)
 SpoofListLabel.Position = UDim2.new(0, 10, 0, 130)
 SpoofListLabel.BackgroundTransparency = 1
 SpoofListLabel.Text = "Spoof aktif: (kosong)"
@@ -628,10 +578,10 @@ SpoofListLabel.TextWrapped = true
 SpoofListLabel.TextYAlignment = Enum.TextYAlignment.Top
 SpoofListLabel.Parent = Sec2
 
--- Section 3: Current identity info
+-- Section 3: identity info
 local Sec3 = Instance.new("Frame")
 Sec3.Size = UDim2.new(1, 0, 0, 60)
-Sec3.Position = UDim2.new(0, 0, 0, 370)
+Sec3.Position = UDim2.new(0, 0, 0, 380)
 Sec3.BackgroundColor3 = SecondaryBG
 Sec3.BorderSizePixel = 0
 Sec3.Parent = SettingsScroll
@@ -790,7 +740,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
     sender = (sender and sender ~= "") and sender or "User"
     text = text or ""
 
-    -- Apply spoof if name matches
+    -- Apply spoof
     local displaySender = sender
     if SpoofMap[string.lower(sender)] then
         displaySender = SpoofMap[string.lower(sender)]
@@ -859,44 +809,7 @@ addMessageToUI = function(sender, text, userId, isSystem)
         Label.Parent = MsgFrame
 
         local nameHex = getUserColor(userId, displaySender)
-        local customRGBRank = RGBRanks[string.lower(displaySender)]
-
-        if customRGBRank then
-            task.spawn(function()
-                while Label and Label.Parent do
-                    local tagHex = Color3.fromHSV((tick() % 3) / 3, 1, 1):ToHex()
-                    Label.Text = '<font color="#'..tagHex..'"><b>['..customRGBRank..']</b></font> <font color="'..nameHex..'"><b>' .. displaySender .. '</b></font>:'
-                    task.wait(0.08)
-                end
-            end)
-        else
-            local matchedRegistryData = nil
-            if userId then
-                for _, entry in ipairs(ActiveRegistry) do
-                    if tostring(entry.Id) == tostring(userId) or string.lower(entry.Name) == string.lower(sender) then
-                        matchedRegistryData = entry
-                        break
-                    end
-                end
-            end
-            if matchedRegistryData then
-                local currentTag = matchedRegistryData.Tag
-                if ChatBlackTags[currentTag] then
-                    Label.Text = '<font color="#000000"><b>['..currentTag..']</b></font> <font color="'..nameHex..'"><b>' .. displaySender .. '</b></font>:'
-                else
-                    task.spawn(function()
-                        while Label and Label.Parent do
-                            local hue = (tick() * 0.5) % 1
-                            local tagHex = Color3.fromHSV(hue, 1, 1):ToHex()
-                            Label.Text = '<font color="#'..tagHex..'"><b>['..currentTag..']</b></font> <font color="'..nameHex..'"><b>' .. displaySender .. '</b></font>:'
-                            task.wait(0.08)
-                        end
-                    end)
-                end
-            else
-                Label.Text = '<font color="'..nameHex..'"><b>' .. displaySender .. '</b></font>:'
-            end
-        end
+        Label.Text = '<font color="'..nameHex..'"><b>' .. displaySender .. '</b></font>:'
 
         if isImageMessage then
             local SharedImg = Instance.new("ImageLabel")
