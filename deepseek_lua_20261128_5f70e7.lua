@@ -93,10 +93,8 @@ end
 --====================================================
 -- 1. INSTALOAD LOADING SYSTEM
 --====================================================
-local TargetGui = CoreGui
-if not TargetGui or not pcall(function() local x = TargetGui.Name end) then
-    TargetGui = PlayerGui
-end
+-- Gunakan PlayerGui agar kompatibel dengan executor yang membatasi akses CoreGui.
+local TargetGui = PlayerGui
 
 if TargetGui:FindFirstChild("InstaLoad_System") then
     TargetGui:FindFirstChild("InstaLoad_System"):Destroy()
@@ -529,18 +527,18 @@ end
 --====================================================
 -- 4. PRIMARY UI CONSTRUCT
 --====================================================
-if CoreGui:FindFirstChild("SecretGlobalChat") then CoreGui:FindFirstChild("SecretGlobalChat"):Destroy() end
-if CoreGui:FindFirstChild("SecretGlobalChat_Notifs") then CoreGui:FindFirstChild("SecretGlobalChat_Notifs"):Destroy() end
+if TargetGui:FindFirstChild("SecretGlobalChat") then TargetGui.SecretGlobalChat:Destroy() end
+if TargetGui:FindFirstChild("SecretGlobalChat_Notifs") then TargetGui.SecretGlobalChat_Notifs:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "SecretGlobalChat"
-ScreenGui.Parent = CoreGui
+ScreenGui.Parent = TargetGui
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Enabled = false
 
 local NotifGui = Instance.new("ScreenGui")
 NotifGui.Name = "SecretGlobalChat_Notifs"
-NotifGui.Parent = CoreGui
+NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
 
 local VerticalToggle = Instance.new("Frame")
@@ -2141,13 +2139,13 @@ task.spawn(function()
     if Blur then Blur:Destroy() end
     if rgbConnection then rgbConnection:Disconnect() end
 
-    if CoreGui:FindFirstChild("RiserYTWelcome") then
-        CoreGui.RiserYTWelcome:Destroy()
+    if TargetGui:FindFirstChild("RiserYTWelcome") then
+        TargetGui.RiserYTWelcome:Destroy()
     end
 
     local WelcomeScreen = Instance.new("ScreenGui")
     WelcomeScreen.Name = "RiserYTWelcome"
-    WelcomeScreen.Parent = CoreGui
+    WelcomeScreen.Parent = TargetGui
     WelcomeScreen.ResetOnSpawn = false
     WelcomeScreen.IgnoreGuiInset = true
 
