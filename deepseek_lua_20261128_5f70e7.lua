@@ -1,4 +1,4 @@
--- Delta Executor: RISER RECHAT (V63 - FIXED CHAT + NOTIF + no loading)
+-- Delta Executor: RISER RECHAT (V63 - FIXED CHAT + NOTIF + AUTOSCROLL)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -1905,220 +1905,29 @@ startFirebasePoller = function()
 end
 
 --====================================================
--- 8. LOADING SEQUENCE + WELCOME SCREEN
+-- 8. STARTUP LANGSUNG (TANPA LOADING / WELCOME SCREEN)
 --====================================================
+
+if LoadScreenGui then
+    pcall(function() LoadScreenGui:Destroy() end)
+end
+if Blur then
+    pcall(function() Blur:Destroy() end)
+end
+if rgbConnection then
+    pcall(function() rgbConnection:Disconnect() end)
+end
+
+-- Tampilkan UI utama langsung setelah seluruh komponen selesai dibuat.
+ScreenGui.Enabled = true
+NotifGui.Enabled = true
+IsFullyLoaded = true
+
+-- Jalankan fitur komunikasi setelah UI aktif.
 task.spawn(function()
-    -- Loading animation dihapus; langsung lanjut ke welcome screen.
-    if LoadScreenGui then LoadScreenGui:Destroy() end
-    if Blur then Blur:Destroy() end
-    if rgbConnection then rgbConnection:Disconnect() end
-
-    if TargetGui:FindFirstChild("RiserYTWelcome") then
-        TargetGui.RiserYTWelcome:Destroy()
-    end
-
-    local WelcomeScreen = Instance.new("ScreenGui")
-    WelcomeScreen.Name = "RiserYTWelcome"
-    WelcomeScreen.Parent = TargetGui
-    WelcomeScreen.ResetOnSpawn = false
-    WelcomeScreen.IgnoreGuiInset = true
-
-    local FullscreenBlur = Instance.new("Frame")
-    FullscreenBlur.Size = UDim2.new(2, 0, 2, 0)
-    FullscreenBlur.Position = UDim2.new(-0.5, 0, -0.5, 0)
-    FullscreenBlur.BackgroundColor3 = Color3.fromRGB(5, 5, 8)
-    FullscreenBlur.BackgroundTransparency = 1
-    FullscreenBlur.BorderSizePixel = 0
-    FullscreenBlur.Parent = WelcomeScreen
-
-    TweenService:Create(FullscreenBlur, TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        BackgroundTransparency = 0.35
-    }):Play()
-
-    local WelcomeCard = Instance.new("Frame")
-    WelcomeCard.Size = UDim2.new(0, 0, 0, 0)
-    WelcomeCard.Position = UDim2.new(0.5, 0, 0.5, 0)
-    WelcomeCard.BackgroundColor3 = SecondaryBG
-    WelcomeCard.BorderSizePixel = 0
-    WelcomeCard.ClipsDescendants = true
-    WelcomeCard.Parent = WelcomeScreen
-
-    local WCorner = Instance.new("UICorner")
-    WCorner.CornerRadius = UDim.new(0, 16)
-    WCorner.Parent = WelcomeCard
-
-    local RGBStroke = Instance.new("UIStroke")
-    RGBStroke.Thickness = 2.5
-    RGBStroke.Parent = WelcomeCard
-
-    TweenService:Create(WelcomeCard, TweenInfo.new(0.6, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-        Size = UDim2.new(0, 380, 0, 230),
-        Position = UDim2.new(0.5, -190, 0.5, -115)
-    }):Play()
-
-    task.spawn(function()
-        while WelcomeCard and WelcomeCard.Parent do
-            local hue = tick() % 6 / 6
-            RGBStroke.Color = Color3.fromHSV(hue, 0.9, 1)
-            task.wait()
-        end
+    pcall(function()
+        broadcastJoinMessage()
     end)
-
-    local LogoBoxArea = Instance.new("Frame")
-    LogoBoxArea.Size = UDim2.new(0, 60, 0, 60)
-    LogoBoxArea.Position = UDim2.new(1, -75, 0, 15)
-    LogoBoxArea.BackgroundColor3 = DarkBG
-    LogoBoxArea.BorderSizePixel = 0
-    LogoBoxArea.Parent = WelcomeCard
-
-    local BoxCorner = Instance.new("UICorner")
-    BoxCorner.CornerRadius = UDim.new(0, 12)
-    BoxCorner.Parent = LogoBoxArea
-
-    local BoxStroke = Instance.new("UIStroke")
-    BoxStroke.Thickness = 1.5
-    BoxStroke.Color = CurrentThemeColor
-    BoxStroke.Parent = LogoBoxArea
-
-    local YTLogo = Instance.new("ImageLabel")
-    YTLogo.Size = UDim2.new(1, -10, 1, -10)
-    YTLogo.Position = UDim2.new(0, 5, 0, 5)
-    YTLogo.BackgroundTransparency = 1
-    YTLogo.Image = "rbxthumb://type=Asset&id=91268967186916&w=150&h=150"
-    YTLogo.ScaleType = Enum.ScaleType.Fit
-    YTLogo.Parent = LogoBoxArea
-
-    local YTTitle = Instance.new("TextLabel")
-    YTTitle.Size = UDim2.new(1, -100, 0, 30)
-    YTTitle.Position = UDim2.new(0, 15, 0, 15)
-    YTTitle.BackgroundTransparency = 1
-    YTTitle.Text = "▶ Riser_Scriptz911"
-    YTTitle.TextColor3 = Color3.fromRGB(255, 60, 60)
-    YTTitle.Font = Enum.Font.GothamBold
-    YTTitle.TextSize = 17
-    YTTitle.TextXAlignment = Enum.TextXAlignment.Left
-    YTTitle.Parent = WelcomeCard
-
-    local YTDesc = Instance.new("TextLabel")
-    YTDesc.Size = UDim2.new(1, -30, 1, -105)
-    YTDesc.Position = UDim2.new(0, 15, 0, 58)
-    YTDesc.BackgroundTransparency = 1
-    YTDesc.Text = ""
-    YTDesc.TextColor3 = Color3.fromRGB(230, 230, 240)
-    YTDesc.Font = Enum.Font.GothamMedium
-    YTDesc.TextSize = 12.5
-    YTDesc.TextWrapped = true
-    YTDesc.TextXAlignment = Enum.TextXAlignment.Left
-    YTDesc.TextYAlignment = Enum.TextYAlignment.Top
-    YTDesc.Parent = WelcomeCard
-
-    local OkBtn = Instance.new("TextButton")
-    OkBtn.Size = UDim2.new(0, 130, 0, 36)
-    OkBtn.Position = UDim2.new(0.5, -65, 1, -45)
-    OkBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
-    OkBtn.Text = "Please Wait..."
-    OkBtn.TextColor3 = Color3.fromRGB(140, 140, 150)
-    OkBtn.Font = Enum.Font.GothamBold
-    OkBtn.TextSize = 14
-    OkBtn.Active = false
-    OkBtn.AutoButtonColor = false
-    OkBtn.Parent = WelcomeCard
-
-    local OkCorner = Instance.new("UICorner")
-    OkCorner.CornerRadius = UDim.new(0, 10)
-    OkCorner.Parent = OkBtn
-
-    local welcomeSound = Instance.new("Sound")
-    welcomeSound.SoundId = "rbxassetid://9114223403"
-    welcomeSound.Volume = 0.4
-    welcomeSound.Looped = true
-    welcomeSound.Parent = WelcomeScreen
-    welcomeSound:Play()
-
-    -- Auto-destroy welcome sound setelah 60 detik (safety)
-    task.delay(60, function()
-        if welcomeSound and welcomeSound.Parent then
-            welcomeSound:Destroy()
-        end
-    end)
-
-    local dedicationText = "Thank you for 500+ Subscribers! \n\nOur dedication and consistency show how we work tirelessly to bring you the best scripts and uploads. Enjoy the custom Rechat experience!"
-
-    local welcomeClosed = false
-
-    task.spawn(function()
-        task.wait(0.4)
-
-        local keyboardSound = Instance.new("Sound")
-        keyboardSound.SoundId = "rbxassetid://130497862300439"
-        keyboardSound.Volume = 0.5
-        keyboardSound.Looped = true
-        keyboardSound.Parent = WelcomeScreen
-        keyboardSound:Play()
-
-        for i = 1, #dedicationText do
-            if not WelcomeCard or not WelcomeCard.Parent then break end
-            YTDesc.Text = string.sub(dedicationText, 1, i)
-            task.wait(0.02)
-        end
-
-        if keyboardSound then
-            keyboardSound:Stop()
-            keyboardSound:Destroy()
-        end
-
-        TweenService:Create(OkBtn, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-            BackgroundColor3 = CurrentThemeColor
-        }):Play()
-        OkBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        OkBtn.Text = "OK"
-        OkBtn.Active = true
-
-        OkBtn.MouseEnter:Connect(function()
-            if OkBtn.Active then
-                TweenService:Create(OkBtn, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-                    Size = UDim2.new(0, 138, 0, 39),
-                    Position = UDim2.new(0.5, -69, 1, -46.5)
-                }):Play()
-            end
-        end)
-
-        OkBtn.MouseLeave:Connect(function()
-            if OkBtn.Active then
-                TweenService:Create(OkBtn, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-                    Size = UDim2.new(0, 130, 0, 36),
-                    Position = UDim2.new(0.5, -65, 1, -45)
-                }):Play()
-            end
-        end)
-
-        OkBtn.Activated:Connect(function()
-            if OkBtn.Active then
-                if welcomeSound then welcomeSound:Destroy() end
-                TweenService:Create(WelcomeCard, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.In), {
-                    Size = UDim2.new(0, 0, 0, 0),
-                    Position = UDim2.new(0.5, 0, 0.5, 0)
-                }):Play()
-                local fade = TweenService:Create(FullscreenBlur, TweenInfo.new(0.3, Enum.EasingStyle.Quad), {
-                    BackgroundTransparency = 1
-                })
-                fade:Play()
-                fade.Completed:Connect(function()
-                    WelcomeScreen:Destroy()
-                    welcomeClosed = true
-                end)
-            end
-        end)
-    end)
-
-    -- ✅ FIX 9: event-driven, tidak blocking main thread
-    repeat task.wait(0.1) until welcomeClosed
-
-    ScreenGui.Enabled = true
-    IsFullyLoaded = true
-
-    broadcastJoinMessage()
-
-    -- ✅ FIX 10: start poller (sekarang di fungsi terpisah, bisa dipanggil ulang)
-    startFirebasePoller()
 end)
+
+startFirebasePoller()
