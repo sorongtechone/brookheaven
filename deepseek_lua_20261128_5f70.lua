@@ -220,6 +220,7 @@ ScreenGui.Name = "RiserChat"
 ScreenGui.Parent = TargetGui
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Enabled = false
+ScreenGui.IgnoreGuiInset = true
 
 local NotifGui = Instance.new("ScreenGui")
 NotifGui.Name = "RiserChat_Notifs"
@@ -280,7 +281,10 @@ MainStroke.Parent = MainFrame
 local function getViewport()
     local cam = workspace.CurrentCamera
     if cam then
-        return cam.ViewportSize
+        local vp = cam.ViewportSize
+        -- Karena ScreenGui.IgnoreGuiInset = true, koordinat frame full layar.
+        -- ViewportSize juga full layar, jadi konsisten.
+        return vp
     end
     return Vector2.new(1280, 720)
 end
