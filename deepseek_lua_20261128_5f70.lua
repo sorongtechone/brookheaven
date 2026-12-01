@@ -1,6 +1,9 @@
 --[[
-    CLARA CHAT — SPOOF BY NAME
-    - Splash: "ClaraMyUwuu💋"
+    RISER CHAT — SPOOF BY NAME
+    Modified Version v1
+    By soq_lnx
+
+    - Splash: "RISER CHAT" (kotak tengah, double border)
     - Tab: CHAT + SETTINGS
     - Selector: nama pemain di server (auto-refresh join/leave)
     - Kirim chat: Sender = nama yang dipilih → Firebase
@@ -14,6 +17,7 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -25,6 +29,9 @@ if not pcall(function() return CoreGui.Name end) then
     TargetGui = PlayerGui
 end
 
+-- ============================================
+-- CONFIG
+-- ============================================
 local NOTIFICATION_SOUND_ID = "rbxassetid://131661992591924"
 local TOGGLE_SOUND_ID = "rbxassetid://12221967195"
 local CurrentThemeColor = Color3.fromRGB(255, 20, 147)
@@ -35,6 +42,7 @@ local IsFullyLoaded = false
 local uiToggled = true
 local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
+local MAX_RENDERED_IDS = 2000
 
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
@@ -43,7 +51,7 @@ local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.fireba
 -- SPOOF STATE (by NAME)
 -- ============================================
 local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
-local SpoofUserId = LocalPlayer.UserId -- untuk avatar di panel
+local SpoofUserId = LocalPlayer.UserId
 
 local Registry = {}
 
@@ -65,84 +73,158 @@ end
 
 refreshPlayerRegistry()
 
+-- ============================================
+-- HTTP WRAPPER (fix PUT fallback)
+-- ============================================
 local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
+
 if not request_func then
+    -- Fallback: HttpGet/HttpPost tidak support custom method, tapi kita minimal bisa GET.
+    -- PUT/POST tetap dicoba lewat HttpPost (best-effort).
     request_func = function(options)
-        local success, result = pcall(function()
+        local ok, res = pcall(function()
             if options.Method == "GET" then
-                return {StatusCode = 200, Body = game:HttpGet(options.Url)}
+                return { StatusCode = 200, Body = game:HttpGet(options.Url) }
             elseif options.Method == "POST" or options.Method == "PUT" then
-                return {StatusCode = 200, Body = game:HttpPost(options.Url, options.Body)}
+                -- HttpPost tidak benar-benar kirim PUT, tapi setidaknya gak crash.
+                local body = options.Body or ""
+                local okPost, resPost = pcall(function()
+                    return game:HttpPost(options.Url, body)
+                end)
+                if okPost then
+                    return { StatusCode = 200, Body = resPost or "" }
+                end
+                return { StatusCode = 400, Body = "null" }
             end
+            return { StatusCode = 400, Body = "null" }
         end)
-        return success and result or {StatusCode = 400, Body = "null"}
+        return ok and res or { StatusCode = 400, Body = "null" }
     end
 end
 
 -- ============================================
--- SPLASH
+-- SPLASH (MODIFIED)
 -- ============================================
 local SplashGui = Instance.new("ScreenGui")
-SplashGui.Name = "ClaraSplash"
+SplashGui.Name = "RiserSplash"
 SplashGui.Parent = TargetGui
 SplashGui.IgnoreGuiInset = true
 SplashGui.ResetOnSpawn = false
+SplashGui.DisplayOrder = 999
 
+-- Overlay gelap full layar
+local SplashOverlay = Instance.new("Frame")
+SplashOverlay.Size = UDim2.new(1, 0, 1, 0)
+SplashOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+SplashOverlay.BackgroundTransparency = 0.4
+SplashOverlay.BorderSizePixel = 0
+SplashOverlay.Parent = SplashGui
+
+-- Kotak splash tengah
 local SplashFrame = Instance.new("Frame")
-SplashFrame.Size = UDim2.new(1, 0, 1, 0)
-SplashFrame.BackgroundColor3 = Color3.fromRGB(255, 0, 0)
+SplashFrame.Size = UDim2.new(0, 420, 0, 160)
+SplashFrame.Position = UDim2.new(0.5, -210, 0.5, -80)
+SplashFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+SplashFrame.BackgroundTransparency = 0.4
 SplashFrame.BorderSizePixel = 0
 SplashFrame.Parent = SplashGui
 
-task.spawn(function()
-    local hue = 0
-    while SplashFrame and SplashFrame.Parent do
-        hue = (hue + 0.005) % 1
-        SplashFrame.BackgroundColor3 = Color3.fromHSV(hue, 1, 1)
-        task.wait()
-    end
-end)
+local SplashCorner = Instance.new("UICorner")
+SplashCorner.CornerRadius = UDim.new(0, 10)
+SplashCorner.Parent = SplashFrame
+
+-- Double border: outer 2px + inner 1px transparan
+local SplashStrokeOuter = Instance.new("UIStroke")
+SplashStrokeOuter.Thickness = 2
+SplashStrokeOuter.Color = Color3.fromRGB(255, 255, 255)
+SplashStrokeOuter.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+SplashStrokeOuter.Parent = SplashFrame
+
+local SplashStrokeInner = Instance.new("UIStroke")
+SplashStrokeInner.Thickness = 1
+SplashStrokeInner.Color = Color3.fromRGB(255, 255, 255)
+SplashStrokeInner.Transparency = 0.4
+SplashStrokeInner.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+SplashStrokeInner.Parent = SplashFrame
 
 local SplashText = Instance.new("TextLabel")
-SplashText.Size = UDim2.new(1, 0, 0, 200)
-SplashText.Position = UDim2.new(0, 0, 0.5, -100)
+SplashText.Size = UDim2.new(1, -30, 0, 50)
+SplashText.Position = UDim2.new(0, 15, 0, 25)
 SplashText.BackgroundTransparency = 1
-SplashText.Text = "ClaraMyUwuu💋"
+SplashText.Text = "RISER CHAT"
 SplashText.TextColor3 = Color3.fromRGB(255, 255, 255)
-SplashText.TextScaled = true
-SplashText.Font = Enum.Font.GothamBold
+SplashText.Font = Enum.Font.GothamBlack
+SplashText.TextSize = 32
 SplashText.TextStrokeTransparency = 0
 SplashText.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
 SplashText.Parent = SplashFrame
 
+local SplashSub = Instance.new("TextLabel")
+SplashSub.Size = UDim2.new(1, -30, 0, 22)
+SplashSub.Position = UDim2.new(0, 15, 0, 78)
+SplashSub.BackgroundTransparency = 1
+SplashSub.Text = "MODIFIED VERSION v1"
+SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
+SplashSub.Font = Enum.Font.GothamBold
+SplashSub.TextSize = 14
+SplashSub.TextStrokeTransparency = 0
+SplashSub.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+SplashSub.Parent = SplashFrame
+
+local SplashBy = Instance.new("TextLabel")
+SplashBy.Size = UDim2.new(1, -30, 0, 18)
+SplashBy.Position = UDim2.new(0, 15, 0, 102)
+SplashBy.BackgroundTransparency = 1
+SplashBy.Text = "By soq_lnx"
+SplashBy.TextColor3 = Color3.fromRGB(255, 255, 255)
+SplashBy.Font = Enum.Font.GothamMedium
+SplashBy.TextSize = 12
+SplashBy.TextStrokeTransparency = 0.3
+SplashBy.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+SplashBy.Parent = SplashFrame
+
 local SplashOk = Instance.new("TextButton")
-SplashOk.Size = UDim2.new(0, 100, 0, 45)
-SplashOk.Position = UDim2.new(1, -120, 1, -60)
-SplashOk.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-SplashOk.TextColor3 = Color3.fromRGB(0, 0, 0)
+SplashOk.Size = UDim2.new(0, 90, 0, 32)
+SplashOk.Position = UDim2.new(0.5, -45, 1, -45)
+SplashOk.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+SplashOk.BackgroundTransparency = 0.3
+SplashOk.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashOk.Text = "OK"
-SplashOk.TextSize = 28
+SplashOk.TextSize = 14
 SplashOk.Font = Enum.Font.GothamBold
 SplashOk.Parent = SplashFrame
 
 local SpCorner = Instance.new("UICorner")
-SpCorner.CornerRadius = UDim.new(0, 10)
+SpCorner.CornerRadius = UDim.new(0, 8)
 SpCorner.Parent = SplashOk
+
+local SpStrokeOuter = Instance.new("UIStroke")
+SpStrokeOuter.Thickness = 2
+SpStrokeOuter.Color = Color3.fromRGB(255, 255, 255)
+SpStrokeOuter.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+SpStrokeOuter.Parent = SplashOk
+
+local SpStrokeInner = Instance.new("UIStroke")
+SpStrokeInner.Thickness = 1
+SpStrokeInner.Color = Color3.fromRGB(255, 255, 255)
+SpStrokeInner.Transparency = 0.4
+SpStrokeInner.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+SpStrokeInner.Parent = SplashOk
 
 -- ============================================
 -- MAIN UI
 -- ============================================
-if TargetGui:FindFirstChild("ClaraChat") then TargetGui.ClaraChat:Destroy() end
-if TargetGui:FindFirstChild("ClaraChat_Notifs") then TargetGui.ClaraChat_Notifs:Destroy() end
+if TargetGui:FindFirstChild("RiserChat") then TargetGui.RiserChat:Destroy() end
+if TargetGui:FindFirstChild("RiserChat_Notifs") then TargetGui.RiserChat_Notifs:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "ClaraChat"
+ScreenGui.Name = "RiserChat"
 ScreenGui.Parent = TargetGui
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Enabled = false
 
 local NotifGui = Instance.new("ScreenGui")
-NotifGui.Name = "ClaraChat_Notifs"
+NotifGui.Name = "RiserChat_Notifs"
 NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
 
@@ -160,7 +242,7 @@ VTCorner.Parent = VerticalToggle
 
 local VTStroke = Instance.new("UIStroke")
 VTStroke.Thickness = 1.5
-VTStroke.Color = Color3.fromRGB(80,80,90)
+VTStroke.Color = Color3.fromRGB(80, 80, 90)
 VTStroke.Parent = VerticalToggle
 
 local TopIcon = Instance.new("ImageLabel")
@@ -175,7 +257,7 @@ local ToggleButton = Instance.new("TextButton")
 ToggleButton.Size = UDim2.new(1, 0, 1, -45)
 ToggleButton.Position = UDim2.new(0, 0, 0, 45)
 ToggleButton.BackgroundTransparency = 1
-ToggleButton.Text = "C\nL\nA\nR\nA"
+ToggleButton.Text = "R\nI\nS\nE\nR"
 ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
 ToggleButton.TextSize = 14
 ToggleButton.Font = Enum.Font.GothamBold
@@ -198,6 +280,7 @@ MainStroke.Thickness = 2
 MainStroke.Color = CurrentThemeColor
 MainStroke.Parent = MainFrame
 
+-- Drag logic
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -232,9 +315,9 @@ local function toggleMenu()
     Debris:AddItem(sfx, 2)
     if uiToggled then
         MainFrame.Visible = true
-        TweenService:Create(MainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {GroupTransparency = 0}):Play()
+        TweenService:Create(MainFrame, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { GroupTransparency = 0 }):Play()
     else
-        local fadeTween = TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {GroupTransparency = 1})
+        local fadeTween = TweenService:Create(MainFrame, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { GroupTransparency = 1 })
         fadeTween:Play()
         fadeTween.Completed:Connect(function()
             if not uiToggled then MainFrame.Visible = false end
@@ -247,6 +330,9 @@ UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
 
+-- ============================================
+-- HEADER
+-- ============================================
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, 0, 0, 45)
 Header.BackgroundTransparency = 1
@@ -254,10 +340,10 @@ Header.ZIndex = 3
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0.4, 0, 1, 0)
+Title.Size = UDim2.new(0.5, 0, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "CLARA CHAT"
+Title.Text = "RISER CHAT"
 Title.TextColor3 = Color3.fromRGB(255, 255, 255)
 Title.TextSize = 13
 Title.Font = Enum.Font.GothamBold
@@ -273,7 +359,7 @@ TabContainer.ZIndex = 3
 TabContainer.Parent = Header
 
 local TCInfo = Instance.new("UICorner")
-TCInfo.CornerRadius = UDim.new(0,8)
+TCInfo.CornerRadius = UDim.new(0, 8)
 TCInfo.Parent = TabContainer
 
 local ChatTabBtn = Instance.new("TextButton")
@@ -319,6 +405,7 @@ UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
 UIListLayout.Padding = UDim.new(0, 8)
 UIListLayout.Parent = ChatDisplay
 
+-- STICKER PANEL
 local StickerPanel = Instance.new("Frame")
 StickerPanel.Size = UDim2.new(1, -30, 0, 180)
 StickerPanel.Position = UDim2.new(0, 15, 1, 10)
@@ -380,7 +467,7 @@ local StickerIDs = {
 
 local sendMessage
 
-for i, stickerID in ipairs(StickerIDs) do
+for _, stickerID in ipairs(StickerIDs) do
     local StkBtn = Instance.new("ImageButton")
     StkBtn.Image = stickerID
     StkBtn.BackgroundColor3 = SecondaryBG
@@ -402,6 +489,7 @@ task.delay(0.1, function()
     StickerScroller.CanvasSize = UDim2.new(0, 0, 0, StickerLayout.AbsoluteContentSize.Y + 15)
 end)
 
+-- INPUT BAR
 local InputBar = Instance.new("Frame")
 InputBar.Size = UDim2.new(1, -30, 0, 42)
 InputBar.Position = UDim2.new(0, 15, 1, -52)
@@ -556,7 +644,7 @@ local function rebuildDropdown()
 
     refreshPlayerRegistry()
 
-    for i, entry in ipairs(Registry) do
+    for _, entry in ipairs(Registry) do
         local Item = Instance.new("TextButton")
         Item.Size = UDim2.new(1, 0, 0, 30)
         Item.BackgroundColor3 = SecondaryBG
@@ -574,7 +662,9 @@ local function rebuildDropdown()
     end
 
     task.delay(0.1, function()
-        DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
+        if DropdownList and DropdownList.Parent then
+            DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
+        end
     end)
 end
 
@@ -596,7 +686,7 @@ Players.PlayerRemoving:Connect(function()
     rebuildDropdown()
 end)
 
--- Manual input: nama bebas (buat spoof orang luar server — overhead fallback ke kepala kamu)
+-- Manual input
 local ManualTitle = Instance.new("TextLabel")
 ManualTitle.Size = UDim2.new(1, -30, 0, 20)
 ManualTitle.Position = UDim2.new(0, 15, 0, 248)
@@ -645,7 +735,7 @@ SMCorner.Parent = SaveManualBtn
 
 SaveManualBtn.Activated:Connect(function()
     if ManualName.Text ~= "" then
-        selectChatAs(ManualName.Text, UserId) -- Id = UserId sendiri (avatar fallback)
+        selectChatAs(ManualName.Text, UserId)
         ManualName.Text = ""
     end
 end)
@@ -666,10 +756,8 @@ InfoLabel.Parent = SettingsContentFrame
 -- OVERHEAD BUBBLE (by name)
 -- ============================================
 local function createOverheadBubble(displayName, text)
-    -- Cari player by name di server ini
     local targetPlayer = Players:FindFirstChild(displayName)
     if not targetPlayer then
-        -- Fallback: coba cari by DisplayName
         for _, plr in ipairs(Players:GetPlayers()) do
             if (plr.DisplayName or plr.Name) == displayName then
                 targetPlayer = plr
@@ -682,17 +770,21 @@ local function createOverheadBubble(displayName, text)
     if targetPlayer and targetPlayer.Character then
         head = targetPlayer.Character:FindFirstChild("Head")
     end
-    if not head and LocalPlayer.Character then
+
+    -- FIX: hanya fallback ke kepala sendiri kalau pengirim adalah diri sendiri (spoof manual),
+    -- bukan untuk semua pesan orang lain yang kebetulan namanya tidak match.
+    if not head and displayName == ChatAsName and LocalPlayer.Character then
         head = LocalPlayer.Character:FindFirstChild("Head")
     end
+
     if not head then return end
 
-    if head:FindFirstChild("ClaraOverhead") then
-        head.ClaraOverhead:Destroy()
+    if head:FindFirstChild("RiserOverhead") then
+        head.RiserOverhead:Destroy()
     end
 
     local bb = Instance.new("BillboardGui")
-    bb.Name = "ClaraOverhead"
+    bb.Name = "RiserOverhead"
     bb.Size = UDim2.new(0, 180, 0, 50)
     bb.Adornee = head
     bb.AlwaysOnTop = true
@@ -875,7 +967,6 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
     Padding.PaddingLeft = UDim.new(0, 35)
     Padding.Parent = MsgFrame
 
-    -- Avatar kecil
     if avatarId and not isSystem then
         local MiniAvatar = Instance.new("ImageLabel")
         MiniAvatar.Size = UDim2.new(0, 24, 0, 24)
@@ -889,12 +980,10 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         MACorner.Parent = MiniAvatar
     end
 
-    -- Overhead bubble: cari by name
     if not isSystem then
         createOverheadBubble(sender, text)
     end
 
-    -- Notif (kalau bukan pesan sendiri)
     if showNotif and not isSystem then
         sendNotification(sender, text, avatarId)
     end
@@ -904,7 +993,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         MsgFrame.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
         MsgFrame.BackgroundTransparency = 0.5
         local c = Instance.new("UICorner")
-        c.CornerRadius = UDim.new(0,6)
+        c.CornerRadius = UDim.new(0, 6)
         c.Parent = MsgFrame
         local Label = Instance.new("TextLabel")
         Label.Size = UDim2.new(1, 0, 1, 0)
@@ -943,24 +1032,24 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             IC.CornerRadius = UDim.new(0, 8)
             IC.Parent = Img
             local Sp = Instance.new("Frame")
-            Sp.Size = UDim2.new(1,0,0,135)
+            Sp.Size = UDim2.new(1, 0, 0, 135)
             Sp.BackgroundTransparency = 1
             Sp.Parent = MsgFrame
         else
             local TB = Instance.new("TextLabel")
             TB.Size = UDim2.new(1, 0, 0, 0)
-            TB.Position = UDim2.new(0,0,0,20)
+            TB.Position = UDim2.new(0, 0, 0, 20)
             TB.AutomaticSize = Enum.AutomaticSize.Y
             TB.BackgroundTransparency = 1
             TB.TextSize = 13
             TB.Font = Enum.Font.Gotham
-            TB.TextColor3 = Color3.fromRGB(255,255,255)
+            TB.TextColor3 = Color3.fromRGB(255, 255, 255)
             TB.TextXAlignment = Enum.TextXAlignment.Left
             TB.TextWrapped = true
             TB.Text = text
             TB.Parent = MsgFrame
             local Sp = Instance.new("Frame")
-            Sp.Size = UDim2.new(1,0,0,22)
+            Sp.Size = UDim2.new(1, 0, 0, 22)
             Sp.AutomaticSize = Enum.AutomaticSize.Y
             Sp.BackgroundTransparency = 1
             Sp.Parent = MsgFrame
@@ -971,7 +1060,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
 end
 
 -- ============================================
--- SEND MESSAGE (Sender = nama yang dipilih)
+-- SEND MESSAGE
 -- ============================================
 sendMessage = function(message, isSystemMsg)
     if not message or message == "" or string.gsub(message, " ", "") == "" then return end
@@ -986,22 +1075,29 @@ sendMessage = function(message, isSystemMsg)
 
     if string.lower(message) == "/help" then
         TextBox.Text = ""
-        addMessageToUI(nil, "Support: hubungi pembuat script asli.", nil, true, false)
+        addMessageToUI(nil, "Support: hubungi soq_lnx.", nil, true, false)
         return
     end
 
     local msgId = "msg_" .. tostring(UserId) .. "_" .. tostring(math.floor(tick() * 10000))
     renderedMessageIds[msgId] = true
 
+    -- Batasi memory: hapus id lama kalau sudah kebanyakan
+    local count = 0
+    for k in pairs(renderedMessageIds) do
+        count = count + 1
+        if count > MAX_RENDERED_IDS then
+            renderedMessageIds[k] = nil
+        end
+    end
+
     if isSystemMsg then
         addMessageToUI(nil, message, nil, true, false)
     else
-        -- Tampilkan lokal pakai ChatAsName + avatar SpoofUserId
         addMessageToUI(ChatAsName, message, SpoofUserId, false, false)
     end
     TextBox.Text = ""
 
-    -- Payload: Sender = ChatAsName (nama), UserId = SpoofUserId (avatar)
     local payload = HttpService:JSONEncode({
         Sender = isSystemMsg and "SYSTEM" or ChatAsName,
         Text = message,
@@ -1012,11 +1108,11 @@ sendMessage = function(message, isSystemMsg)
 
     task.spawn(function()
         pcall(function()
-            local putUrl = string.gsub(FirebaseURL, ".json", "/" .. msgId .. ".json")
+            local putUrl = string.gsub(FirebaseURL, "%.json$", "/" .. msgId .. ".json")
             request_func({
                 Url = putUrl,
                 Method = "PUT",
-                Headers = {["Content-Type"] = "application/json"},
+                Headers = { ["Content-Type"] = "application/json" },
                 Body = payload
             })
         end)
@@ -1054,7 +1150,7 @@ local function startChatSystem()
         while task.wait(1.5) do
             if not ScreenGui or not ScreenGui.Parent then break end
             pcall(function()
-                local response = request_func({Url = FirebaseURL, Method = "GET"})
+                local response = request_func({ Url = FirebaseURL, Method = "GET" })
                 if response and response.StatusCode == 200 and response.Body ~= "null" then
                     local data = HttpService:JSONDecode(response.Body)
                     if data then
