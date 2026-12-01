@@ -10,6 +10,8 @@
     - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
     - Notif popup + auto-scroll
     - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
+    - Toggle RGB nama & bio (di Settings)
+    - Auto set RP Name saat script jalan
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -18,6 +20,7 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -46,6 +49,61 @@ local MAX_RENDERED_IDS = 2000
 
 -- Ukuran tetap (satu ukuran saja)
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
+
+-- ============================================
+-- RGB + RP NAME STATE
+-- ============================================
+local RGB_ACTIVE = false
+local RGB_THREAD = nil
+local ColorRemote = nil
+local NameRemote = nil
+local RP_NAME_TEXT = " 〲ʀɪꜱᴇʀ ʀᴇᴄʜᴀᴛ 〲"
+
+local function findRemote(name)
+    local locations = {
+        ReplicatedStorage,
+        PlayerGui,
+        LocalPlayer,
+        ReplicatedStorage:FindFirstChild("Remotes"),
+        ReplicatedStorage:FindFirstChild("RemoteEvents"),
+        ReplicatedStorage:FindFirstChild("Events"),
+        ReplicatedStorage:FindFirstChild("Remote"),
+    }
+    for _, loc in ipairs(locations) do
+        if loc then
+            local found = loc:FindFirstChild(name, true)
+            if found and found:IsA("RemoteEvent") then
+                return found
+            end
+        end
+    end
+    return nil
+end
+
+ColorRemote = findRemote("ColorRemote")
+NameRemote = findRemote("NameRemote")
+
+local function startRGBLoop()
+    if RGB_ACTIVE then return end
+    RGB_ACTIVE = true
+    RGB_THREAD = task.spawn(function()
+        while RGB_ACTIVE do
+            local c = Color3.fromHSV(tick() % 5 / 5, 1, 1)
+            pcall(function()
+                if ColorRemote then
+                    ColorRemote:FireServer("PickingRPNameColor", c)
+                    ColorRemote:FireServer("PickingRPBioColor", c)
+                end
+            end)
+            task.wait(0.1)
+        end
+    end)
+end
+
+local function stopRGBLoop()
+    RGB_ACTIVE = false
+    RGB_THREAD = nil
+end
 
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
@@ -632,7 +690,7 @@ SettingsContentFrame.Visible = false
 
 local SetTitle = Instance.new("TextLabel")
 SetTitle.Size = UDim2.new(1, -30, 0, 25)
-SetTitle.Position = UDim2.new(0, 15, 0, 15)
+SetTitle.Position = UDim2.new(0, 15, 0, 12)
 SetTitle.BackgroundTransparency = 1
 SetTitle.Text = "CHAT AS (pilih nama pemain di server)"
 SetTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -642,8 +700,8 @@ SetTitle.TextXAlignment = Enum.TextXAlignment.Left
 SetTitle.Parent = SettingsContentFrame
 
 local DropdownBtn = Instance.new("TextButton")
-DropdownBtn.Size = UDim2.new(1, -30, 0, 38)
-DropdownBtn.Position = UDim2.new(0, 15, 0, 45)
+DropdownBtn.Size = UDim2.new(1, -30, 0, 34)
+DropdownBtn.Position = UDim2.new(0, 15, 0, 40)
 DropdownBtn.BackgroundColor3 = SecondaryBG
 DropdownBtn.Text = "  " .. ChatAsName .. "  ▼"
 DropdownBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -662,8 +720,8 @@ DBStroke.Color = CurrentThemeColor
 DBStroke.Parent = DropdownBtn
 
 local DropdownList = Instance.new("ScrollingFrame")
-DropdownList.Size = UDim2.new(1, -30, 0, 100)
-DropdownList.Position = UDim2.new(0, 15, 0, 88)
+DropdownList.Size = UDim2.new(1, -30, 0, 90)
+DropdownList.Position = UDim2.new(0, 15, 0, 78)
 DropdownList.BackgroundColor3 = SecondaryBG
 DropdownList.BorderSizePixel = 0
 DropdownList.Visible = false
@@ -702,7 +760,7 @@ local function rebuildDropdown()
 
     for _, entry in ipairs(Registry) do
         local Item = Instance.new("TextButton")
-        Item.Size = UDim2.new(1, 0, 0, 30)
+        Item.Size = UDim2.new(1, 0, 0, 26)
         Item.BackgroundColor3 = SecondaryBG
         Item.BackgroundTransparency = 1
         Item.Text = "  " .. entry.Name
@@ -742,21 +800,58 @@ Players.PlayerRemoving:Connect(function()
     rebuildDropdown()
 end)
 
+-- ============================================
+-- RGB TOGGLE (di Settings)
+-- ============================================
+local RGBToggleBtn = Instance.new("TextButton")
+RGBToggleBtn.Size = UDim2.new(1, -30, 0, 32)
+RGBToggleBtn.Position = UDim2.new(0, 15, 0, 172)
+RGBToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
+RGBToggleBtn.Text = "  RGB NAMA & BIO: OFF"
+RGBToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+RGBToggleBtn.Font = Enum.Font.GothamBold
+RGBToggleBtn.TextSize = 11
+RGBToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
+RGBToggleBtn.Parent = SettingsContentFrame
+
+local RGBCorner = Instance.new("UICorner")
+RGBCorner.CornerRadius = UDim.new(0, 8)
+RGBCorner.Parent = RGBToggleBtn
+
+local RGBStroke = Instance.new("UIStroke")
+RGBStroke.Thickness = 1.5
+RGBStroke.Color = Color3.fromRGB(80, 80, 90)
+RGBStroke.Parent = RGBToggleBtn
+
+RGBToggleBtn.Activated:Connect(function()
+    if RGB_ACTIVE then
+        stopRGBLoop()
+        RGBToggleBtn.Text = "  RGB NAMA & BIO: OFF"
+        RGBToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
+        RGBStroke.Color = Color3.fromRGB(80, 80, 90)
+    else
+        startRGBLoop()
+        RGBToggleBtn.Text = "  RGB NAMA & BIO: ON"
+        RGBToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
+        RGBStroke.Color = CurrentThemeColor
+    end
+end)
+
 -- Manual input
 local ManualTitle = Instance.new("TextLabel")
-ManualTitle.Size = UDim2.new(1, -30, 0, 20)
-ManualTitle.Position = UDim2.new(0, 15, 0, 198)
+ManualTitle.Size = UDim2.new(1, -30, 0, 16)
+ManualTitle.Position = UDim2.new(0, 15, 0, 212)
 ManualTitle.BackgroundTransparency = 1
 ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
 ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
 ManualTitle.Font = Enum.Font.Gotham
-ManualTitle.TextSize = 11
+ManualTitle.TextSize = 10
 ManualTitle.TextXAlignment = Enum.TextXAlignment.Left
 ManualTitle.Parent = SettingsContentFrame
 
 local ManualName = Instance.new("TextBox")
-ManualName.Size = UDim2.new(0.7, -10, 0, 34)
-ManualName.Position = UDim2.new(0, 15, 0, 220)
+ManualName.Size = UDim2.new(0.7, -10, 0, 30)
+ManualName.Position = UDim2.new(0, 15, 0, 230)
 ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
 ManualName.PlaceholderText = "Nama palsu..."
 ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
@@ -776,8 +871,8 @@ MNStroke.Color = CurrentThemeColor
 MNStroke.Parent = ManualName
 
 local SaveManualBtn = Instance.new("TextButton")
-SaveManualBtn.Size = UDim2.new(0, 100, 0, 34)
-SaveManualBtn.Position = UDim2.new(1, -115, 0, 220)
+SaveManualBtn.Size = UDim2.new(0, 100, 0, 30)
+SaveManualBtn.Position = UDim2.new(1, -115, 0, 230)
 SaveManualBtn.BackgroundColor3 = CurrentThemeColor
 SaveManualBtn.Text = "Simpan"
 SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -795,18 +890,6 @@ SaveManualBtn.Activated:Connect(function()
         ManualName.Text = ""
     end
 end)
-
-local InfoLabel = Instance.new("TextLabel")
-InfoLabel.Size = UDim2.new(1, -30, 0, 28)
-InfoLabel.Position = UDim2.new(0, 15, 1, -32)
-InfoLabel.BackgroundTransparency = 1
-InfoLabel.Text = "Pilih nama pemain di server → chat dikirim dengan nama itu."
-InfoLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
-InfoLabel.Font = Enum.Font.Gotham
-InfoLabel.TextSize = 9
-InfoLabel.TextWrapped = true
-InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
-InfoLabel.Parent = SettingsContentFrame
 
 -- ============================================
 -- OVERHEAD BUBBLE
@@ -1205,6 +1288,16 @@ local function startChatSystem()
         if MainFrame and MainFrame.Parent then
             centerOnScreen(MAIN_SIZE)
         end
+    end)
+
+    -- AUTO SET RP NAME (sekali, setelah 1 detik)
+    task.spawn(function()
+        task.wait(1)
+        pcall(function()
+            if NameRemote then
+                NameRemote:FireServer("RolePlayName", RP_NAME_TEXT)
+            end
+        end)
     end)
 
     task.spawn(function()
