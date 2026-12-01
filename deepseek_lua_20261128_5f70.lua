@@ -45,8 +45,8 @@ local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
 
 -- Resize config
-local MAIN_SIZE_NORMAL = UDim2.new(0, 460, 0, 380)
-local MAIN_SIZE_LARGE  = UDim2.new(0, 640, 0, 520)
+local MAIN_SIZE_NORMAL = UDim2.new(0, 260, 0, 180)
+local MAIN_SIZE_LARGE  = UDim2.new(0, 460, 0, 320)
 
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
