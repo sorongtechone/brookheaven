@@ -10,7 +10,7 @@
     - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
     - Notif popup + auto-scroll
     - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
-    - Toggle RGB nama & bio (di Settings)
+    - Toggle RGB nama & bio (di Settings) + auto nyala di awal
     - Auto set RP Name saat script jalan
 ]]
 
@@ -72,7 +72,7 @@ local function findRemote(name)
     for _, loc in ipairs(locations) do
         if loc then
             local found = loc:FindFirstChild(name, true)
-            if found and found:IsA("RemoteEvent") then
+            if found and (found:IsA("RemoteEvent") or found:IsA("UnreliableRemoteEvent")) then
                 return found
             end
         end
@@ -80,8 +80,9 @@ local function findRemote(name)
     return nil
 end
 
-ColorRemote = findRemote("ColorRemote")
-NameRemote = findRemote("NameRemote")
+-- Cari nama yang benar dulu, baru fallback
+ColorRemote = findRemote("1RPNam1eColo1r") or findRemote("ColorRemote")
+NameRemote  = findRemote("1RPNam1eTex1t")  or findRemote("NameRemote")
 
 local function startRGBLoop()
     if RGB_ACTIVE then return end
@@ -1298,6 +1299,19 @@ local function startChatSystem()
                 NameRemote:FireServer("RolePlayName", RP_NAME_TEXT)
             end
         end)
+    end)
+
+    -- AUTO NYALAKAN RGB (setelah 1.5 detik)
+    task.spawn(function()
+        task.wait(1.5)
+        if not RGB_ACTIVE then
+            startRGBLoop()
+            if RGBToggleBtn then
+                RGBToggleBtn.Text = "  RGB NAMA & BIO: ON"
+                RGBToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
+                RGBStroke.Color = CurrentThemeColor
+            end
+        end
     end)
 
     task.spawn(function()
