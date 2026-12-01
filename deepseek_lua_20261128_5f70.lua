@@ -9,7 +9,7 @@
     - Kirim chat: Sender = nama yang dipilih → Firebase
     - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
     - Notif popup + auto-scroll
-    - Resize: tombol ⤢ di header (Normal ↔ Besar), auto-clamp biar gak keluar layar
+    - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -44,9 +44,8 @@ local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
 
--- Resize config
-local MAIN_SIZE_NORMAL = UDim2.new(0, 260, 0, 180)
-local MAIN_SIZE_LARGE  = UDim2.new(0, 460, 0, 320)
+-- Ukuran tetap (satu ukuran saja)
+local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
@@ -78,7 +77,7 @@ end
 refreshPlayerRegistry()
 
 -- ============================================
--- HTTP WRAPPER (fix PUT fallback)
+-- HTTP WRAPPER
 -- ============================================
 local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
 
@@ -104,7 +103,7 @@ if not request_func then
 end
 
 -- ============================================
--- SPLASH (MODIFIED)
+-- SPLASH
 -- ============================================
 local SplashGui = Instance.new("ScreenGui")
 SplashGui.Name = "RiserSplash"
@@ -122,7 +121,7 @@ SplashOverlay.Parent = SplashGui
 
 local SplashFrame = Instance.new("Frame")
 SplashFrame.Size = UDim2.new(0, 420, 0, 180)
-SplashFrame.Position = UDim2.new(0.5, -210, 0.5, -80)
+SplashFrame.Position = UDim2.new(0.5, -210, 0.5, -90)
 SplashFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 SplashFrame.BackgroundTransparency = 0.4
 SplashFrame.BorderSizePixel = 0
@@ -226,9 +225,10 @@ local NotifGui = Instance.new("ScreenGui")
 NotifGui.Name = "RiserChat_Notifs"
 NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
+NotifGui.IgnoreGuiInset = true
 
 -- ============================================
--- TOGGLE (ikon mata, kotak kecil, tanpa tulisan)
+-- TOGGLE (ikon mata)
 -- ============================================
 local VerticalToggle = Instance.new("Frame")
 VerticalToggle.Size = UDim2.new(0, 30, 0, 30)
@@ -259,7 +259,7 @@ TopIcon.Parent = VerticalToggle
 -- MAIN FRAME
 -- ============================================
 local MainFrame = Instance.new("CanvasGroup")
-MainFrame.Size = MAIN_SIZE_NORMAL
+MainFrame.Size = MAIN_SIZE
 MainFrame.BackgroundColor3 = DarkBG
 MainFrame.GroupTransparency = 0
 MainFrame.BorderSizePixel = 0
@@ -276,20 +276,16 @@ MainStroke.Color = CurrentThemeColor
 MainStroke.Parent = MainFrame
 
 -- ============================================
--- CLAMP HELPERS (fix keluar layar)
+-- VIEWPORT + CENTER HELPERS
 -- ============================================
 local function getViewport()
     local cam = workspace.CurrentCamera
     if cam then
-        local vp = cam.ViewportSize
-        -- Karena ScreenGui.IgnoreGuiInset = true, koordinat frame full layar.
-        -- ViewportSize juga full layar, jadi konsisten.
-        return vp
+        return cam.ViewportSize
     end
     return Vector2.new(1280, 720)
 end
 
--- Clamp posisi berdasarkan ukuran YANG DIINGINKAN
 local function clampPositionForSize(posX, posY, width, height)
     local vp = getViewport()
     local maxX = math.max(0, vp.X - width)
@@ -297,22 +293,29 @@ local function clampPositionForSize(posX, posY, width, height)
     return math.clamp(posX, 0, maxX), math.clamp(posY, 0, maxY)
 end
 
+local function centerOnScreen(sizeUDim)
+    local vp = getViewport()
+    local w = sizeUDim.X.Offset
+    local h = sizeUDim.Y.Offset
+    local x = (vp.X - w) / 2
+    local y = (vp.Y - h) / 2
+    x, y = clampPositionForSize(x, y, w, h)
+    MainFrame.Position = UDim2.new(0, x, 0, y)
+end
+
 local function clampFrameToScreen(frame)
     local vp = getViewport()
-    local width = frame.AbsoluteSize.X
-    local height = frame.AbsoluteSize.Y
-
-    if width <= 0 or height <= 0 then return end
-
+    local w = frame.AbsoluteSize.X
+    local h = frame.AbsoluteSize.Y
+    if w <= 0 or h <= 0 then return end
     local pos = frame.Position
-    local x, y = clampPositionForSize(pos.X.Offset, pos.Y.Offset, width, height)
-
+    local x, y = clampPositionForSize(pos.X.Offset, pos.Y.Offset, w, h)
     if x ~= pos.X.Offset or y ~= pos.Y.Offset then
         frame.Position = UDim2.new(0, x, 0, y)
     end
 end
 
--- Drag logic (clamp SAAT drag, bukan cuma setelah lepas)
+-- Drag logic (clamp saat drag)
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -365,13 +368,23 @@ local function toggleMenu()
     end
 end
 
--- Ikon mata bisa diklik
 TopIcon.Activated:Connect(toggleMenu)
 
--- Hotkey X
 UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
+
+-- Re-center kalau viewport berubah
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+        if MainFrame and MainFrame.Parent and IsFullyLoaded then
+            task.delay(0.05, function()
+                local currentSize = UDim2.new(0, MainFrame.AbsoluteSize.X, 0, MainFrame.AbsoluteSize.Y)
+                centerOnScreen(currentSize)
+            end)
+        end
+    end)
+end
 
 -- ============================================
 -- HEADER
@@ -396,7 +409,7 @@ Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
 TabContainer.Size = UDim2.new(0, 200, 0, 30)
-TabContainer.Position = UDim2.new(1, -240, 0, 7)
+TabContainer.Position = UDim2.new(1, -210, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
 TabContainer.ZIndex = 3
 TabContainer.Parent = Header
@@ -425,94 +438,6 @@ SettingsTabBtn.Font = Enum.Font.GothamBold
 SettingsTabBtn.TextSize = 10
 SettingsTabBtn.ZIndex = 50
 SettingsTabBtn.Parent = TabContainer
-
--- ============================================
--- RESIZE BUTTON (di kanan header)
--- ============================================
-local ResizeBtn = Instance.new("TextButton")
-ResizeBtn.Size = UDim2.new(0, 28, 0, 28)
-ResizeBtn.Position = UDim2.new(1, -32, 0, 8)
-ResizeBtn.BackgroundColor3 = SecondaryBG
-ResizeBtn.Text = "⤢"
-ResizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ResizeBtn.Font = Enum.Font.GothamBold
-ResizeBtn.TextSize = 14
-ResizeBtn.ZIndex = 50
-ResizeBtn.Parent = Header
-
-local RBCorner = Instance.new("UICorner")
-RBCorner.CornerRadius = UDim.new(0, 6)
-RBCorner.Parent = ResizeBtn
-
-local RBStroke = Instance.new("UIStroke")
-RBStroke.Thickness = 1.5
-RBStroke.Color = CurrentThemeColor
-RBStroke.Parent = ResizeBtn
-
-local isLarge = false
-
-local function applyResize(targetSize)
-    local targetW = targetSize.X.Offset
-    local targetH = targetSize.Y.Offset
-
-    -- Auto-shrink kalau layar lebih kecil dari target
-    local vp = getViewport()
-    local maxW = vp.X - 20
-    local maxH = vp.Y - 20
-    if targetW > maxW then targetW = maxW end
-    if targetH > maxH then targetH = maxH end
-    -- Jaga ukuran minimum
-    if targetW < MAIN_SIZE_NORMAL.X.Offset then targetW = MAIN_SIZE_NORMAL.X.Offset end
-    if targetH < MAIN_SIZE_NORMAL.Y.Offset then targetH = MAIN_SIZE_NORMAL.Y.Offset end
-    if targetW > vp.X - 10 then targetW = vp.X - 10 end
-    if targetH > vp.Y - 10 then targetH = vp.Y - 10 end
-
-    -- Hitung posisi baru biar tetap di tengah frame sekarang
-    local absPos = MainFrame.AbsolutePosition
-    local absSize = MainFrame.AbsoluteSize
-    local centerX = absPos.X + absSize.X / 2
-    local centerY = absPos.Y + absSize.Y / 2
-
-    local newX = centerX - targetW / 2
-    local newY = centerY - targetH / 2
-
-    -- Clamp PAKAI ukuran target
-    newX, newY = clampPositionForSize(newX, newY, targetW, targetH)
-
-    TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        Size = UDim2.new(0, targetW, 0, targetH),
-        Position = UDim2.new(0, newX, 0, newY)
-    }):Play()
-end
-
-ResizeBtn.Activated:Connect(function()
-    isLarge = not isLarge
-    if isLarge then
-        applyResize(MAIN_SIZE_LARGE)
-        ResizeBtn.Text = "⤡"
-    else
-        applyResize(MAIN_SIZE_NORMAL)
-        ResizeBtn.Text = "⤢"
-    end
-end)
-
--- Clamp saat pertama kali muncul
-task.delay(0.1, function()
-    if MainFrame and MainFrame.Parent then
-        clampFrameToScreen(MainFrame)
-    end
-end)
-
--- Clamp ulang kalau viewport berubah
-if workspace.CurrentCamera then
-    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-        if MainFrame and MainFrame.Parent and IsFullyLoaded then
-            task.delay(0.05, function()
-                clampFrameToScreen(MainFrame)
-            end)
-        end
-    end)
-end
 
 -- ============================================
 -- CHAT TAB
@@ -737,7 +662,7 @@ DBStroke.Color = CurrentThemeColor
 DBStroke.Parent = DropdownBtn
 
 local DropdownList = Instance.new("ScrollingFrame")
-DropdownList.Size = UDim2.new(1, -30, 0, 150)
+DropdownList.Size = UDim2.new(1, -30, 0, 100)
 DropdownList.Position = UDim2.new(0, 15, 0, 88)
 DropdownList.BackgroundColor3 = SecondaryBG
 DropdownList.BorderSizePixel = 0
@@ -820,7 +745,7 @@ end)
 -- Manual input
 local ManualTitle = Instance.new("TextLabel")
 ManualTitle.Size = UDim2.new(1, -30, 0, 20)
-ManualTitle.Position = UDim2.new(0, 15, 0, 248)
+ManualTitle.Position = UDim2.new(0, 15, 0, 198)
 ManualTitle.BackgroundTransparency = 1
 ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
 ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -831,7 +756,7 @@ ManualTitle.Parent = SettingsContentFrame
 
 local ManualName = Instance.new("TextBox")
 ManualName.Size = UDim2.new(0.7, -10, 0, 34)
-ManualName.Position = UDim2.new(0, 15, 0, 270)
+ManualName.Position = UDim2.new(0, 15, 0, 220)
 ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
 ManualName.PlaceholderText = "Nama palsu..."
 ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
@@ -852,7 +777,7 @@ MNStroke.Parent = ManualName
 
 local SaveManualBtn = Instance.new("TextButton")
 SaveManualBtn.Size = UDim2.new(0, 100, 0, 34)
-SaveManualBtn.Position = UDim2.new(1, -115, 0, 270)
+SaveManualBtn.Position = UDim2.new(1, -115, 0, 220)
 SaveManualBtn.BackgroundColor3 = CurrentThemeColor
 SaveManualBtn.Text = "Simpan"
 SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -872,10 +797,10 @@ SaveManualBtn.Activated:Connect(function()
 end)
 
 local InfoLabel = Instance.new("TextLabel")
-InfoLabel.Size = UDim2.new(1, -30, 0, 40)
-InfoLabel.Position = UDim2.new(0, 15, 1, -55)
+InfoLabel.Size = UDim2.new(1, -30, 0, 28)
+InfoLabel.Position = UDim2.new(0, 15, 1, -32)
 InfoLabel.BackgroundTransparency = 1
-InfoLabel.Text = "Pilih nama pemain di server → chat dikirim dengan nama itu.\nPenerima script ini otomatis nampilin overhead bubble di kepala pemain tersebut."
+InfoLabel.Text = "Pilih nama pemain di server → chat dikirim dengan nama itu."
 InfoLabel.TextColor3 = Color3.fromRGB(150, 150, 160)
 InfoLabel.Font = Enum.Font.Gotham
 InfoLabel.TextSize = 9
@@ -884,7 +809,7 @@ InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
 InfoLabel.Parent = SettingsContentFrame
 
 -- ============================================
--- OVERHEAD BUBBLE (by name)
+-- OVERHEAD BUBBLE
 -- ============================================
 local function createOverheadBubble(displayName, text)
     local targetPlayer = Players:FindFirstChild(displayName)
@@ -1274,10 +1199,11 @@ local function startChatSystem()
     IsFullyLoaded = true
     MainFrame.Visible = true
 
-    -- Clamp setelah frame beneran muncul
-    task.delay(0.15, function()
+    -- Center setelah UI beneran ter-render
+    task.defer(function()
+        task.wait(0.1)
         if MainFrame and MainFrame.Parent then
-            clampFrameToScreen(MainFrame)
+            centerOnScreen(MAIN_SIZE)
         end
     end)
 
