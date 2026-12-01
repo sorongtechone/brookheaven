@@ -259,10 +259,10 @@ TopIcon.Parent = VerticalToggle
 -- ============================================
 local MainFrame = Instance.new("CanvasGroup")
 MainFrame.Size = MAIN_SIZE_NORMAL
-MainFrame.Position = UDim2.new(0.5, -230, 0.4, -190)
 MainFrame.BackgroundColor3 = DarkBG
 MainFrame.GroupTransparency = 0
 MainFrame.BorderSizePixel = 0
+MainFrame.AnchorPoint = Vector2.new(0, 0)
 MainFrame.Parent = ScreenGui
 
 local MainCorner = Instance.new("UICorner")
