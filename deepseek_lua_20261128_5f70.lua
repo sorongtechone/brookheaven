@@ -116,7 +116,7 @@ SplashOverlay.BorderSizePixel = 0
 SplashOverlay.Parent = SplashGui
 
 local SplashFrame = Instance.new("Frame")
-SplashFrame.Size = UDim2.new(0, 420, 0, 160)
+SplashFrame.Size = UDim2.new(0, 420, 0, 180)
 SplashFrame.Position = UDim2.new(0.5, -210, 0.5, -80)
 SplashFrame.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 SplashFrame.BackgroundTransparency = 0.4
