@@ -225,7 +225,7 @@ NotifGui.ResetOnSpawn = false
 -- TOGGLE (ikon mata, kotak kecil 54x54, tanpa tulisan)
 -- ============================================
 local VerticalToggle = Instance.new("Frame")
-VerticalToggle.Size = UDim2.new(0, 54, 0, 54)
+VerticalToggle.Size = UDim2.new(0, 30, 0, 30)
 VerticalToggle.Position = UDim2.new(0, 10, 0.4, -27)
 VerticalToggle.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 VerticalToggle.BackgroundTransparency = 0.4
