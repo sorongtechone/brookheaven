@@ -9,6 +9,7 @@
     - Kirim chat: Sender = nama yang dipilih → Firebase
     - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
     - Notif popup + auto-scroll
+    - Resize: tombol ⤢ di header (Normal ↔ Besar), posisi di-clamp biar gak keluar layar
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -42,6 +43,10 @@ local uiToggled = true
 local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
+
+-- Resize config
+local MAIN_SIZE_NORMAL = UDim2.new(0, 460, 0, 380)
+local MAIN_SIZE_LARGE  = UDim2.new(0, 640, 0, 520)
 
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
@@ -254,7 +259,7 @@ TopIcon.Parent = VerticalToggle
 -- MAIN FRAME
 -- ============================================
 local MainFrame = Instance.new("CanvasGroup")
-MainFrame.Size = UDim2.new(0, 460, 0, 380)
+MainFrame.Size = MAIN_SIZE_NORMAL
 MainFrame.Position = UDim2.new(0.5, -230, 0.4, -190)
 MainFrame.BackgroundColor3 = DarkBG
 MainFrame.GroupTransparency = 0
@@ -270,7 +275,25 @@ MainStroke.Thickness = 2
 MainStroke.Color = CurrentThemeColor
 MainStroke.Parent = MainFrame
 
--- Drag logic
+-- Fungsi clamp posisi supaya gak keluar layar
+local function clampFrameToScreen(frame)
+    local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    local absSize = frame.AbsoluteSize
+    local pos = frame.Position
+
+    local x = pos.X.Offset
+    local y = pos.Y.Offset
+
+    local maxX = math.max(0, viewport.X - absSize.X)
+    local maxY = math.max(0, viewport.Y - absSize.Y)
+
+    x = math.clamp(x, 0, maxX)
+    y = math.clamp(y, 0, maxY)
+
+    frame.Position = UDim2.new(0, x, 0, y)
+end
+
+-- Drag logic (dengan clamp)
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -278,7 +301,10 @@ MainFrame.InputBegan:Connect(function(input)
         dragStart = input.Position
         startPos = MainFrame.Position
         input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+                clampFrameToScreen(MainFrame)
+            end
         end)
     end
 end)
@@ -333,7 +359,7 @@ Header.ZIndex = 3
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0.5, 0, 1, 0)
+Title.Size = UDim2.new(0.4, 0, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
 Title.Text = "RISER CHAT"
@@ -346,7 +372,7 @@ Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
 TabContainer.Size = UDim2.new(0, 200, 0, 30)
-TabContainer.Position = UDim2.new(1, -210, 0, 7)
+TabContainer.Position = UDim2.new(1, -240, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
 TabContainer.ZIndex = 3
 TabContainer.Parent = Header
@@ -375,6 +401,82 @@ SettingsTabBtn.Font = Enum.Font.GothamBold
 SettingsTabBtn.TextSize = 10
 SettingsTabBtn.ZIndex = 50
 SettingsTabBtn.Parent = TabContainer
+
+-- ============================================
+-- RESIZE BUTTON (di kanan header)
+-- ============================================
+local ResizeBtn = Instance.new("TextButton")
+ResizeBtn.Size = UDim2.new(0, 28, 0, 28)
+ResizeBtn.Position = UDim2.new(1, -32, 0, 8)
+ResizeBtn.BackgroundColor3 = SecondaryBG
+ResizeBtn.Text = "⤢"
+ResizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ResizeBtn.Font = Enum.Font.GothamBold
+ResizeBtn.TextSize = 14
+ResizeBtn.ZIndex = 50
+ResizeBtn.Parent = Header
+
+local RBCorner = Instance.new("UICorner")
+RBCorner.CornerRadius = UDim.new(0, 6)
+RBCorner.Parent = ResizeBtn
+
+local RBStroke = Instance.new("UIStroke")
+RBStroke.Thickness = 1.5
+RBStroke.Color = CurrentThemeColor
+RBStroke.Parent = ResizeBtn
+
+local isLarge = false
+
+local function applyResize(targetSize, targetPos)
+    -- Simpan posisi tengah frame saat ini
+    local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+    local absPos = MainFrame.AbsolutePosition
+    local absSize = MainFrame.AbsoluteSize
+    local centerX = absPos.X + absSize.X / 2
+    local centerY = absPos.Y + absSize.Y / 2
+
+    -- Hitung posisi baru supaya tetap di tengah
+    local newX = centerX - targetSize.X.Offset / 2
+    local newY = centerY - targetSize.Y.Offset / 2
+
+    -- Clamp ke layar
+    local maxX = math.max(0, viewport.X - targetSize.X.Offset)
+    local maxY = math.max(0, viewport.Y - targetSize.Y.Offset)
+    newX = math.clamp(newX, 0, maxX)
+    newY = math.clamp(newY, 0, maxY)
+
+    TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+        Size = targetSize,
+        Position = UDim2.new(0, newX, 0, newY)
+    }):Play()
+end
+
+ResizeBtn.Activated:Connect(function()
+    isLarge = not isLarge
+    if isLarge then
+        applyResize(MAIN_SIZE_LARGE, nil)
+        ResizeBtn.Text = "⤡"
+    else
+        applyResize(MAIN_SIZE_NORMAL, nil)
+        ResizeBtn.Text = "⤢"
+    end
+end)
+
+-- Clamp saat pertama kali muncul
+task.delay(0.1, function()
+    if MainFrame and MainFrame.Parent then
+        clampFrameToScreen(MainFrame)
+    end
+end)
+
+-- Clamp ulang kalau viewport berubah (misal rotasi layar / resize window)
+if workspace.CurrentCamera then
+    workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
+        if MainFrame and MainFrame.Parent and IsFullyLoaded then
+            clampFrameToScreen(MainFrame)
+        end
+    end)
+end
 
 -- ============================================
 -- CHAT TAB
