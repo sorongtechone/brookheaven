@@ -9,7 +9,7 @@
     - Kirim chat: Sender = nama yang dipilih → Firebase
     - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
     - Notif popup + auto-scroll
-    - Resize: tombol ⤢ di header (Normal ↔ Besar), posisi di-clamp biar gak keluar layar
+    - Resize: tombol ⤢ di header (Normal ↔ Besar), auto-clamp biar gak keluar layar
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -227,7 +227,7 @@ NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
 
 -- ============================================
--- TOGGLE (ikon mata, kotak kecil 54x54, tanpa tulisan)
+-- TOGGLE (ikon mata, kotak kecil, tanpa tulisan)
 -- ============================================
 local VerticalToggle = Instance.new("Frame")
 VerticalToggle.Size = UDim2.new(0, 30, 0, 30)
@@ -246,7 +246,6 @@ VTStroke.Thickness = 1.5
 VTStroke.Color = Color3.fromRGB(80, 80, 90)
 VTStroke.Parent = VerticalToggle
 
--- ImageButton (bisa diklik langsung)
 local TopIcon = Instance.new("ImageButton")
 TopIcon.Size = UDim2.new(0, 32, 0, 32)
 TopIcon.Position = UDim2.new(0.5, -16, 0.5, -16)
@@ -275,25 +274,41 @@ MainStroke.Thickness = 2
 MainStroke.Color = CurrentThemeColor
 MainStroke.Parent = MainFrame
 
--- Fungsi clamp posisi supaya gak keluar layar
-local function clampFrameToScreen(frame)
-    local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-    local absSize = frame.AbsoluteSize
-    local pos = frame.Position
-
-    local x = pos.X.Offset
-    local y = pos.Y.Offset
-
-    local maxX = math.max(0, viewport.X - absSize.X)
-    local maxY = math.max(0, viewport.Y - absSize.Y)
-
-    x = math.clamp(x, 0, maxX)
-    y = math.clamp(y, 0, maxY)
-
-    frame.Position = UDim2.new(0, x, 0, y)
+-- ============================================
+-- CLAMP HELPERS (fix keluar layar)
+-- ============================================
+local function getViewport()
+    local cam = workspace.CurrentCamera
+    if cam then
+        return cam.ViewportSize
+    end
+    return Vector2.new(1280, 720)
 end
 
--- Drag logic (dengan clamp)
+-- Clamp posisi berdasarkan ukuran YANG DIINGINKAN
+local function clampPositionForSize(posX, posY, width, height)
+    local vp = getViewport()
+    local maxX = math.max(0, vp.X - width)
+    local maxY = math.max(0, vp.Y - height)
+    return math.clamp(posX, 0, maxX), math.clamp(posY, 0, maxY)
+end
+
+local function clampFrameToScreen(frame)
+    local vp = getViewport()
+    local width = frame.AbsoluteSize.X
+    local height = frame.AbsoluteSize.Y
+
+    if width <= 0 or height <= 0 then return end
+
+    local pos = frame.Position
+    local x, y = clampPositionForSize(pos.X.Offset, pos.Y.Offset, width, height)
+
+    if x ~= pos.X.Offset or y ~= pos.Y.Offset then
+        frame.Position = UDim2.new(0, x, 0, y)
+    end
+end
+
+-- Drag logic (clamp SAAT drag, bukan cuma setelah lepas)
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -316,7 +331,12 @@ end)
 UserInputService.InputChanged:Connect(function(input)
     if input == dragInput and dragging then
         local delta = input.Position - dragStart
-        MainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        local rawX = startPos.X.Offset + delta.X
+        local rawY = startPos.Y.Offset + delta.Y
+        local w = MainFrame.AbsoluteSize.X
+        local h = MainFrame.AbsoluteSize.Y
+        local x, y = clampPositionForSize(rawX, rawY, w, h)
+        MainFrame.Position = UDim2.new(0, x, 0, y)
     end
 end)
 
@@ -341,7 +361,7 @@ local function toggleMenu()
     end
 end
 
--- Ikon mata bisa diklik (langsung, karena ImageButton)
+-- Ikon mata bisa diklik
 TopIcon.Activated:Connect(toggleMenu)
 
 -- Hotkey X
@@ -427,26 +447,36 @@ RBStroke.Parent = ResizeBtn
 
 local isLarge = false
 
-local function applyResize(targetSize, targetPos)
-    -- Simpan posisi tengah frame saat ini
-    local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+local function applyResize(targetSize)
+    local targetW = targetSize.X.Offset
+    local targetH = targetSize.Y.Offset
+
+    -- Auto-shrink kalau layar lebih kecil dari target
+    local vp = getViewport()
+    local maxW = vp.X - 20
+    local maxH = vp.Y - 20
+    if targetW > maxW then targetW = maxW end
+    if targetH > maxH then targetH = maxH end
+    -- Jaga ukuran minimum
+    if targetW < MAIN_SIZE_NORMAL.X.Offset then targetW = MAIN_SIZE_NORMAL.X.Offset end
+    if targetH < MAIN_SIZE_NORMAL.Y.Offset then targetH = MAIN_SIZE_NORMAL.Y.Offset end
+    if targetW > vp.X - 10 then targetW = vp.X - 10 end
+    if targetH > vp.Y - 10 then targetH = vp.Y - 10 end
+
+    -- Hitung posisi baru biar tetap di tengah frame sekarang
     local absPos = MainFrame.AbsolutePosition
     local absSize = MainFrame.AbsoluteSize
     local centerX = absPos.X + absSize.X / 2
     local centerY = absPos.Y + absSize.Y / 2
 
-    -- Hitung posisi baru supaya tetap di tengah
-    local newX = centerX - targetSize.X.Offset / 2
-    local newY = centerY - targetSize.Y.Offset / 2
+    local newX = centerX - targetW / 2
+    local newY = centerY - targetH / 2
 
-    -- Clamp ke layar
-    local maxX = math.max(0, viewport.X - targetSize.X.Offset)
-    local maxY = math.max(0, viewport.Y - targetSize.Y.Offset)
-    newX = math.clamp(newX, 0, maxX)
-    newY = math.clamp(newY, 0, maxY)
+    -- Clamp PAKAI ukuran target
+    newX, newY = clampPositionForSize(newX, newY, targetW, targetH)
 
     TweenService:Create(MainFrame, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-        Size = targetSize,
+        Size = UDim2.new(0, targetW, 0, targetH),
         Position = UDim2.new(0, newX, 0, newY)
     }):Play()
 end
@@ -454,10 +484,10 @@ end
 ResizeBtn.Activated:Connect(function()
     isLarge = not isLarge
     if isLarge then
-        applyResize(MAIN_SIZE_LARGE, nil)
+        applyResize(MAIN_SIZE_LARGE)
         ResizeBtn.Text = "⤡"
     else
-        applyResize(MAIN_SIZE_NORMAL, nil)
+        applyResize(MAIN_SIZE_NORMAL)
         ResizeBtn.Text = "⤢"
     end
 end)
@@ -469,11 +499,13 @@ task.delay(0.1, function()
     end
 end)
 
--- Clamp ulang kalau viewport berubah (misal rotasi layar / resize window)
+-- Clamp ulang kalau viewport berubah
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
         if MainFrame and MainFrame.Parent and IsFullyLoaded then
-            clampFrameToScreen(MainFrame)
+            task.delay(0.05, function()
+                clampFrameToScreen(MainFrame)
+            end)
         end
     end)
 end
@@ -1237,6 +1269,13 @@ local function startChatSystem()
     ScreenGui.Enabled = true
     IsFullyLoaded = true
     MainFrame.Visible = true
+
+    -- Clamp setelah frame beneran muncul
+    task.delay(0.15, function()
+        if MainFrame and MainFrame.Parent then
+            clampFrameToScreen(MainFrame)
+        end
+    end)
 
     task.spawn(function()
         while task.wait(1.5) do
