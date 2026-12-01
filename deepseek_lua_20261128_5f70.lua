@@ -17,7 +17,6 @@ local Players = game:GetService("Players")
 local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
-local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -79,14 +78,11 @@ refreshPlayerRegistry()
 local request_func = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
 
 if not request_func then
-    -- Fallback: HttpGet/HttpPost tidak support custom method, tapi kita minimal bisa GET.
-    -- PUT/POST tetap dicoba lewat HttpPost (best-effort).
     request_func = function(options)
         local ok, res = pcall(function()
             if options.Method == "GET" then
                 return { StatusCode = 200, Body = game:HttpGet(options.Url) }
             elseif options.Method == "POST" or options.Method == "PUT" then
-                -- HttpPost tidak benar-benar kirim PUT, tapi setidaknya gak crash.
                 local body = options.Body or ""
                 local okPost, resPost = pcall(function()
                     return game:HttpPost(options.Url, body)
@@ -112,7 +108,6 @@ SplashGui.IgnoreGuiInset = true
 SplashGui.ResetOnSpawn = false
 SplashGui.DisplayOrder = 999
 
--- Overlay gelap full layar
 local SplashOverlay = Instance.new("Frame")
 SplashOverlay.Size = UDim2.new(1, 0, 1, 0)
 SplashOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
@@ -120,7 +115,6 @@ SplashOverlay.BackgroundTransparency = 0.4
 SplashOverlay.BorderSizePixel = 0
 SplashOverlay.Parent = SplashGui
 
--- Kotak splash tengah
 local SplashFrame = Instance.new("Frame")
 SplashFrame.Size = UDim2.new(0, 420, 0, 160)
 SplashFrame.Position = UDim2.new(0.5, -210, 0.5, -80)
@@ -133,7 +127,6 @@ local SplashCorner = Instance.new("UICorner")
 SplashCorner.CornerRadius = UDim.new(0, 10)
 SplashCorner.Parent = SplashFrame
 
--- Double border: outer 2px + inner 1px transparan
 local SplashStrokeOuter = Instance.new("UIStroke")
 SplashStrokeOuter.Thickness = 2
 SplashStrokeOuter.Color = Color3.fromRGB(255, 255, 255)
@@ -228,9 +221,12 @@ NotifGui.Name = "RiserChat_Notifs"
 NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
 
+-- ============================================
+-- TOGGLE (ikon mata, kotak kecil 54x54, tanpa tulisan)
+-- ============================================
 local VerticalToggle = Instance.new("Frame")
-VerticalToggle.Size = UDim2.new(0, 54, 0, 160)
-VerticalToggle.Position = UDim2.new(0, 10, 0.4, -80)
+VerticalToggle.Size = UDim2.new(0, 54, 0, 54)
+VerticalToggle.Position = UDim2.new(0, 10, 0.4, -27)
 VerticalToggle.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 VerticalToggle.BackgroundTransparency = 0.4
 VerticalToggle.BorderSizePixel = 0
@@ -245,24 +241,18 @@ VTStroke.Thickness = 1.5
 VTStroke.Color = Color3.fromRGB(80, 80, 90)
 VTStroke.Parent = VerticalToggle
 
-local TopIcon = Instance.new("ImageLabel")
+-- ImageButton (bisa diklik langsung)
+local TopIcon = Instance.new("ImageButton")
 TopIcon.Size = UDim2.new(0, 32, 0, 32)
-TopIcon.Position = UDim2.new(0.5, -16, 0, 10)
+TopIcon.Position = UDim2.new(0.5, -16, 0.5, -16)
 TopIcon.BackgroundTransparency = 1
 TopIcon.Image = "rbxassetid://6031763426"
 TopIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
 TopIcon.Parent = VerticalToggle
 
-local ToggleButton = Instance.new("TextButton")
-ToggleButton.Size = UDim2.new(1, 0, 1, -45)
-ToggleButton.Position = UDim2.new(0, 0, 0, 45)
-ToggleButton.BackgroundTransparency = 1
-ToggleButton.Text = "R\nI\nS\nE\nR"
-ToggleButton.TextColor3 = Color3.fromRGB(255, 255, 255)
-ToggleButton.TextSize = 14
-ToggleButton.Font = Enum.Font.GothamBold
-ToggleButton.Parent = VerticalToggle
-
+-- ============================================
+-- MAIN FRAME
+-- ============================================
 local MainFrame = Instance.new("CanvasGroup")
 MainFrame.Size = UDim2.new(0, 460, 0, 380)
 MainFrame.Position = UDim2.new(0.5, -230, 0.4, -190)
@@ -325,7 +315,10 @@ local function toggleMenu()
     end
 end
 
-ToggleButton.Activated:Connect(toggleMenu)
+-- Ikon mata bisa diklik (langsung, karena ImageButton)
+TopIcon.Activated:Connect(toggleMenu)
+
+-- Hotkey X
 UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
@@ -771,8 +764,6 @@ local function createOverheadBubble(displayName, text)
         head = targetPlayer.Character:FindFirstChild("Head")
     end
 
-    -- FIX: hanya fallback ke kepala sendiri kalau pengirim adalah diri sendiri (spoof manual),
-    -- bukan untuk semua pesan orang lain yang kebetulan namanya tidak match.
     if not head and displayName == ChatAsName and LocalPlayer.Character then
         head = LocalPlayer.Character:FindFirstChild("Head")
     end
@@ -1082,7 +1073,6 @@ sendMessage = function(message, isSystemMsg)
     local msgId = "msg_" .. tostring(UserId) .. "_" .. tostring(math.floor(tick() * 10000))
     renderedMessageIds[msgId] = true
 
-    -- Batasi memory: hapus id lama kalau sudah kebanyakan
     local count = 0
     for k in pairs(renderedMessageIds) do
         count = count + 1
