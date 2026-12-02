@@ -1,18 +1,19 @@
 --[[
     RISER CHAT — SPOOF BY NAME
-    Modified Version v3 (Monitor Integration)
+    Modified Version v4 (Monitor via Roblox API)
     By soq_lnx
 
     - Splash: "RISER CHAT" (kotak tengah, double border)
     - Tab: CHAT + SERVERS + MONITOR + SETTINGS
-    - Server list (SERVERS): fetch dari games.roblox.com, klik = auto join
-    - MONITOR: scan SEMUA server aktif via SecretTyping_* (bulk 1 request),
-               tampilkan server dengan user online > 0 + tombol JOIN
+    - SERVERS: fetch dari games.roblox.com, klik = join
+    - MONITOR: fetch 100 server dari Roblox API, cek SecretTyping_<JobId>
+               di Firebase → hitung user + timestamp terakhir
+               FILTER: hanya tampil jika timestamp ≤ 1 jam terakhir
     - Selector: nama pemain di server (auto-refresh join/leave)
     - Kirim chat: Sender = nama yang dipilih → Firebase
-    - Penerima: overhead bubble nempel ke kepala orang itu
+    - Overhead bubble nempel ke kepala orang itu
     - Notif popup + auto-scroll
-    - Ukuran tetap 460x320, muncul di tengah, bisa drag, gak keluar layar
+    - Ukuran tetap 460x320, tengah layar, bisa drag, gak keluar layar
     - Toggle RGB nama & bio + auto nyala di awal
     - Auto set RP Name saat script jalan
 ]]
@@ -51,16 +52,18 @@ local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
 
--- Ukuran tetap (satu ukuran saja)
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 
 -- ============================================
 -- MONITOR CONFIG
 -- ============================================
-local MONITOR_TYPING_PREFIX = "SecretTyping_"
-local MONITOR_CHAT_PREFIX   = "SecretChat_"
-local MONITOR_MAX_RENDER    = 300
-local MONITOR_AUTO_REFRESH  = 60
+local MONITOR_TYPING_PREFIX  = "SecretTyping_"
+local MONITOR_CHAT_PREFIX    = "SecretChat_"
+local MONITOR_ACTIVE_WINDOW  = 3600   -- 1 jam (detik)
+local MONITOR_WORKERS        = 10     -- request paralel ke Firebase
+local MONITOR_AUTO_REFRESH   = 60     -- auto scan tiap 60 detik (0 = mati)
+local MONITOR_MAX_RENDER     = 300
+
 local FIREBASE_BASE = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 -- ============================================
@@ -231,7 +234,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "MODIFIED VERSION v3"
+SplashSub.Text = "MODIFIED VERSION v4"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -713,7 +716,7 @@ ImageMenuBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SERVERS TAB
+-- SERVERS TAB (Roblox API)
 -- ============================================
 local ServersContentFrame = Instance.new("Frame", MainFrame)
 ServersContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -896,7 +899,7 @@ end
 RefreshBtn.Activated:Connect(loadServers)
 
 -- ============================================
--- MONITOR TAB
+-- MONITOR TAB (Roblox API → Firebase SecretTyping per JobId)
 -- ============================================
 local MonitorContentFrame = Instance.new("Frame", MainFrame)
 MonitorContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -908,7 +911,7 @@ local MonHeader = Instance.new("TextLabel")
 MonHeader.Size = UDim2.new(1, -100, 0, 22)
 MonHeader.Position = UDim2.new(0, 15, 0, 8)
 MonHeader.BackgroundTransparency = 1
-MonHeader.Text = "SERVER AKTIF — user online > 0"
+MonHeader.Text = "SERVER AKTIF — user online ≤ 1 jam"
 MonHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
 MonHeader.Font = Enum.Font.GothamBold
 MonHeader.TextSize = 11
@@ -965,16 +968,6 @@ MonStatus.TextXAlignment = Enum.TextXAlignment.Left
 MonStatus.Parent = MonitorContentFrame
 
 -- ── MONITOR HELPERS ──
-local function monHttpGet(url)
-    local res = request_func({ Url = url, Method = "GET" })
-    if not res or res.StatusCode ~= 200 or not res.Body or res.Body == "null" then
-        return nil
-    end
-    local ok, decoded = pcall(function() return HttpService:JSONDecode(res.Body) end)
-    if not ok then return nil end
-    return decoded
-end
-
 local function monTsToNum(ts)
     local n = tonumber(ts)
     if not n then return 0 end
@@ -1000,61 +993,125 @@ local function monHumanAgo(ts)
     return d .. "h " .. hr .. "j lalu"
 end
 
+-- GET dengan retry 429 (backoff 2s, 4s, 6s)
+local function monHttpGet(url, retries)
+    retries = retries or 3
+    local attempt = 0
+    local res
+    while attempt < retries do
+        attempt = attempt + 1
+        res = request_func({ Url = url, Method = "GET" })
+        if res and res.StatusCode == 200 then
+            return res
+        end
+        if res and res.StatusCode == 429 then
+            task.wait(2 * attempt)
+        else
+            break
+        end
+    end
+    return res
+end
+
+-- Scan: Roblox API → Firebase SecretTyping_<JobId>
 local function scanAllServersMonitor()
-    -- STEP 1: SecretTyping (wajib)
-    local typingRoot = monHttpGet(FIREBASE_BASE .. "/" .. MONITOR_TYPING_PREFIX .. ".json")
-    if not typingRoot or type(typingRoot) ~= "table" then
-        return nil, "Gagal ambil SecretTyping"
+    -- STEP 1: daftar 100 server dari Roblox API
+    local apiUrl = "https://games.roblox.com/v1/games/"
+        .. tostring(game.PlaceId)
+        .. "/servers/Public?limit=100"
+
+    local apiRes = monHttpGet(apiUrl, 3)
+    if not apiRes or apiRes.StatusCode ~= 200 then
+        return nil, "Gagal ambil server Roblox (HTTP "
+            .. tostring(apiRes and apiRes.StatusCode or "nil") .. ")"
     end
 
-    -- STEP 2: SecretChat (opsional — untuk jumlah pesan)
-    local chatRoot = monHttpGet(FIREBASE_BASE .. "/" .. MONITOR_CHAT_PREFIX .. ".json")
-    if not chatRoot or type(chatRoot) ~= "table" then
-        chatRoot = {}
+    local ok, apiData = pcall(function()
+        return HttpService:JSONDecode(apiRes.Body)
+    end)
+    if not ok or not apiData or not apiData.data then
+        return nil, "JSON server Roblox invalid"
     end
 
-    -- STEP 3: parse
+    local jobs = {}
+    for _, srv in ipairs(apiData.data) do
+        if srv.id and srv.id ~= "" and srv.id ~= game.JobId then
+            table.insert(jobs, srv.id)
+        end
+    end
+
+    if #jobs == 0 then
+        return {}, nil
+    end
+
+    -- STEP 2: cek SecretTyping_<JobId> per server (paralel terbatas)
+    local now = os.time()
+    local cutoff = now - MONITOR_ACTIVE_WINDOW
     local servers = {}
-    for id, typingData in pairs(typingRoot) do
-        local userCount = 0
-        local newestTyping = 0
-        if type(typingData) == "table" then
-            for _, entry in pairs(typingData) do
-                if type(entry) == "table" then
-                    userCount = userCount + 1
-                    local t = monTsToNum(entry.Timestamp or entry.timestamp)
-                    if t > newestTyping then newestTyping = t end
+
+    local idx = 0
+    local active = 0
+    local finished = false
+
+    local function processOne(jobId, cb)
+        task.spawn(function()
+            local url = FIREBASE_BASE .. "/" .. MONITOR_TYPING_PREFIX .. jobId .. ".json"
+            local res = monHttpGet(url, 3)
+
+            local userCount = 0
+            local newestTs = 0
+            local okGet = false
+
+            if res and res.StatusCode == 200 and res.Body and res.Body ~= "null" then
+                local okDec, data = pcall(function()
+                    return HttpService:JSONDecode(res.Body)
+                end)
+                if okDec and type(data) == "table" then
+                    okGet = true
+                    for _, entry in pairs(data) do
+                        if type(entry) == "table" then
+                            userCount = userCount + 1
+                            local t = monTsToNum(entry.Timestamp or entry.timestamp)
+                            if t > newestTs then newestTs = t end
+                        end
+                    end
                 end
             end
-        end
 
-        local chatData = chatRoot[id]
-        local messageCount = 0
-        local newestChat = 0
-        if type(chatData) == "table" then
-            for _, msg in pairs(chatData) do
-                if type(msg) == "table" then
-                    messageCount = messageCount + 1
-                    local t = monTsToNum(msg.Timestamp)
-                    if t > newestChat then newestChat = t end
-                end
-            end
-        end
-
-        if userCount > 0 then
-            table.insert(servers, {
-                id            = id,
-                typingKey     = MONITOR_TYPING_PREFIX .. id,
-                chatKey       = MONITOR_CHAT_PREFIX .. id,
-                userCount     = userCount,
-                messageCount  = messageCount,
-                newestTs      = math.max(newestTyping, newestChat),
+            cb({
+                id        = jobId,
+                typingKey = MONITOR_TYPING_PREFIX .. jobId,
+                chatKey   = MONITOR_CHAT_PREFIX .. jobId,
+                userCount = userCount,
+                newestTs  = newestTs,
+                okGet     = okGet,
             })
+        end)
+    end
+
+    local function pump()
+        while active < MONITOR_WORKERS and idx < #jobs do
+            idx = idx + 1
+            active = active + 1
+            processOne(jobs[idx], function(res)
+                -- FILTER: ada user DAN terakhir ≤ 1 jam
+                if res.okGet and res.userCount > 0 and res.newestTs >= cutoff then
+                    table.insert(servers, res)
+                end
+                active = active - 1
+                pump()
+            end)
+        end
+        if idx >= #jobs and active == 0 then
+            finished = true
         end
     end
+
+    pump()
+    while not finished do task.wait(0.1) end
 
     table.sort(servers, function(a, b) return a.newestTs > b.newestTs end)
-    return servers
+    return servers, nil
 end
 
 local monScanning = false
@@ -1067,10 +1124,9 @@ local function clearMonitorList()
 end
 
 local function makeMonitorRow(index, data)
-    local isCurrent = (game.JobId ~= "" and data.id == game.JobId)
     local row = Instance.new("TextButton")
     row.Size = UDim2.new(1, 0, 0, 40)
-    row.BackgroundColor3 = isCurrent and Color3.fromRGB(40, 50, 40) or Color3.fromRGB(28, 28, 36)
+    row.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
     row.Text = ""
     row.AutoButtonColor = false
     row.LayoutOrder = index
@@ -1078,7 +1134,7 @@ local function makeMonitorRow(index, data)
     Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
     local st = Instance.new("UIStroke")
     st.Thickness = 1
-    st.Color = isCurrent and Color3.fromRGB(100, 200, 120) or CurrentThemeColor
+    st.Color = CurrentThemeColor
     st.Transparency = 0.4
     st.Parent = row
 
@@ -1096,7 +1152,7 @@ local function makeMonitorRow(index, data)
     nameLbl.Size = UDim2.new(1, -160, 0, 18)
     nameLbl.Position = UDim2.new(0, 34, 0, 3)
     nameLbl.BackgroundTransparency = 1
-    nameLbl.Text = (isCurrent and "★ " or "") .. data.typingKey
+    nameLbl.Text = data.typingKey
     nameLbl.TextColor3 = Color3.fromRGB(230, 230, 235)
     nameLbl.Font = Enum.Font.GothamBold
     nameLbl.TextSize = 10
@@ -1108,40 +1164,38 @@ local function makeMonitorRow(index, data)
     infoLbl.Size = UDim2.new(1, -160, 0, 14)
     infoLbl.Position = UDim2.new(0, 34, 0, 21)
     infoLbl.BackgroundTransparency = 1
-    infoLbl.Text = string.format("%d user • %d pesan • %s", data.userCount, data.messageCount, monHumanAgo(data.newestTs))
+    infoLbl.Text = string.format("%d user aktif • terakhir %s", data.userCount, monHumanAgo(data.newestTs))
     infoLbl.TextColor3 = Color3.fromRGB(150, 200, 160)
     infoLbl.Font = Enum.Font.Gotham
     infoLbl.TextSize = 9
     infoLbl.TextXAlignment = Enum.TextXAlignment.Left
     infoLbl.Parent = row
 
-    if not isCurrent then
-        local joinBtn = Instance.new("TextButton")
-        joinBtn.Size = UDim2.new(0, 50, 0, 26)
-        joinBtn.Position = UDim2.new(1, -56, 0.5, -13)
-        joinBtn.BackgroundColor3 = Color3.fromRGB(52, 120, 220)
-        joinBtn.Text = "JOIN"
-        joinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-        joinBtn.Font = Enum.Font.GothamBold
-        joinBtn.TextSize = 10
-        joinBtn.Parent = row
-        Instance.new("UICorner", joinBtn).CornerRadius = UDim.new(0, 6)
+    local joinBtn = Instance.new("TextButton")
+    joinBtn.Size = UDim2.new(0, 50, 0, 26)
+    joinBtn.Position = UDim2.new(1, -56, 0.5, -13)
+    joinBtn.BackgroundColor3 = Color3.fromRGB(52, 120, 220)
+    joinBtn.Text = "JOIN"
+    joinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    joinBtn.Font = Enum.Font.GothamBold
+    joinBtn.TextSize = 10
+    joinBtn.Parent = row
+    Instance.new("UICorner", joinBtn).CornerRadius = UDim.new(0, 6)
 
-        joinBtn.Activated:Connect(function()
-            MonStatus.Text = "⏳ Teleport ke " .. string.sub(data.id, 1, 8) .. "..."
-            MonStatus.TextColor3 = CurrentThemeColor
-            pcall(function()
-                TeleportService:TeleportToPlaceInstance(game.PlaceId, data.id, LocalPlayer)
-            end)
+    joinBtn.Activated:Connect(function()
+        MonStatus.Text = "⏳ Teleport ke " .. string.sub(data.id, 1, 8) .. "..."
+        MonStatus.TextColor3 = CurrentThemeColor
+        pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, data.id, LocalPlayer)
         end)
-    end
+    end)
 end
 
 local function renderMonitorList(servers)
     clearMonitorList()
     if #servers == 0 then
         MonScroller.CanvasSize = UDim2.new(0, 0, 0, 50)
-        MonStatus.Text = "Tidak ada server dengan user aktif."
+        MonStatus.Text = "Tidak ada server dengan user aktif ≤ 1 jam terakhir."
         MonStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
         return
     end
@@ -1162,7 +1216,7 @@ local function renderMonitorList(servers)
         h = h + 24
     end
     MonScroller.CanvasSize = UDim2.new(0, 0, 0, h)
-    MonStatus.Text = string.format("✅ %d server dengan user aktif.", #servers)
+    MonStatus.Text = string.format("✅ %d server aktif (user online ≤ 1 jam).", #servers)
     MonStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
 end
 
@@ -1171,17 +1225,17 @@ local function doMonitorScan()
     monScanning = true
     MonScanBtn.Text = "⏳..."
     MonScanBtn.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
-    MonStatus.Text = "Memindai semua server (bulk request)..."
+    MonStatus.Text = "Mengambil daftar server Roblox + cek Firebase..."
     MonStatus.TextColor3 = Color3.fromRGB(200, 200, 160)
     clearMonitorList()
 
     task.spawn(function()
-        local ok, serversOrErr = pcall(scanAllServersMonitor)
+        local ok, serversOrErr, errMsg = pcall(scanAllServersMonitor)
         if not ok then
             MonStatus.Text = "❌ Error: " .. tostring(serversOrErr)
             MonStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
         elseif serversOrErr == nil then
-            MonStatus.Text = "❌ Gagal ambil data server."
+            MonStatus.Text = "❌ " .. tostring(errMsg or "Gagal ambil data.")
             MonStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
         else
             renderMonitorList(serversOrErr)
@@ -1194,14 +1248,17 @@ end
 
 MonScanBtn.Activated:Connect(doMonitorScan)
 
--- Auto refresh monitor (hanya saat tab aktif)
-task.spawn(function()
-    while task.wait(MONITOR_AUTO_REFRESH) do
-        if ScreenGui and ScreenGui.Parent and MonitorContentFrame.Visible and not monScanning and IsFullyLoaded then
-            doMonitorScan()
+-- Auto refresh monitor (hanya saat tab MONITOR aktif)
+if MONITOR_AUTO_REFRESH > 0 then
+    task.spawn(function()
+        while task.wait(MONITOR_AUTO_REFRESH) do
+            if ScreenGui and ScreenGui.Parent and MonitorContentFrame.Visible
+                and not monScanning and IsFullyLoaded then
+                doMonitorScan()
+            end
         end
-    end
-end)
+    end)
+end
 
 -- ============================================
 -- SETTINGS TAB
