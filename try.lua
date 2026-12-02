@@ -1,17 +1,19 @@
 --[[
     RISER CHAT — SPOOF BY NAME
-    Modified Version v2
+    Modified Version v3 (Monitor Integration)
     By soq_lnx
 
     - Splash: "RISER CHAT" (kotak tengah, double border)
-    - Tab: CHAT + SERVERS + SETTINGS
-    - Server list: fetch dari games.roblox.com, klik = auto join (TeleportToPlaceInstance)
+    - Tab: CHAT + SERVERS + MONITOR + SETTINGS
+    - Server list (SERVERS): fetch dari games.roblox.com, klik = auto join
+    - MONITOR: scan SEMUA server aktif via SecretTyping_* (bulk 1 request),
+               tampilkan server dengan user online > 0 + tombol JOIN
     - Selector: nama pemain di server (auto-refresh join/leave)
     - Kirim chat: Sender = nama yang dipilih → Firebase
-    - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
+    - Penerima: overhead bubble nempel ke kepala orang itu
     - Notif popup + auto-scroll
-    - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
-    - Toggle RGB nama & bio (di Settings) + auto nyala di awal
+    - Ukuran tetap 460x320, muncul di tengah, bisa drag, gak keluar layar
+    - Toggle RGB nama & bio + auto nyala di awal
     - Auto set RP Name saat script jalan
 ]]
 
@@ -53,6 +55,15 @@ local MAX_RENDERED_IDS = 2000
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 
 -- ============================================
+-- MONITOR CONFIG
+-- ============================================
+local MONITOR_TYPING_PREFIX = "SecretTyping_"
+local MONITOR_CHAT_PREFIX   = "SecretChat_"
+local MONITOR_MAX_RENDER    = 300
+local MONITOR_AUTO_REFRESH  = 60
+local FIREBASE_BASE = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app"
+
+-- ============================================
 -- RGB + RP NAME STATE
 -- ============================================
 local RGB_ACTIVE = false
@@ -82,7 +93,6 @@ local function findRemote(name)
     return nil
 end
 
--- Cari nama yang benar dulu, baru fallback
 ColorRemote = findRemote("1RPNam1eColo1r") or findRemote("ColorRemote")
 NameRemote  = findRemote("1RPNam1eTex1t")  or findRemote("NameRemote")
 
@@ -109,7 +119,7 @@ local function stopRGBLoop()
 end
 
 local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
-local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
+local FirebaseURL = FIREBASE_BASE .. "/SecretChat_" .. CurrentServerId .. ".json"
 
 -- ============================================
 -- SPOOF STATE (by NAME)
@@ -221,7 +231,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "MODIFIED VERSION v2"
+SplashSub.Text = "MODIFIED VERSION v3"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -376,7 +386,6 @@ local function clampFrameToScreen(frame)
     end
 end
 
--- Drag logic (clamp saat drag)
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -435,7 +444,6 @@ UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
 
--- Re-center kalau viewport berubah
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
         if MainFrame and MainFrame.Parent and IsFullyLoaded then
@@ -448,7 +456,7 @@ if workspace.CurrentCamera then
 end
 
 -- ============================================
--- HEADER
+-- HEADER (4 tabs)
 -- ============================================
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, 0, 0, 45)
@@ -457,7 +465,7 @@ Header.ZIndex = 3
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0.35, 0, 1, 0)
+Title.Size = UDim2.new(0.25, 0, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
 Title.Text = "RISER CHAT"
@@ -469,8 +477,8 @@ Title.ZIndex = 3
 Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(0, 240, 0, 30)
-TabContainer.Position = UDim2.new(1, -250, 0, 7)
+TabContainer.Size = UDim2.new(0, 320, 0, 30)
+TabContainer.Position = UDim2.new(1, -330, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
 TabContainer.ZIndex = 3
 TabContainer.Parent = Header
@@ -480,7 +488,7 @@ TCInfo.CornerRadius = UDim.new(0, 8)
 TCInfo.Parent = TabContainer
 
 local ChatTabBtn = Instance.new("TextButton")
-ChatTabBtn.Size = UDim2.new(1/3, 0, 1, 0)
+ChatTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
 ChatTabBtn.BackgroundTransparency = 1
 ChatTabBtn.Text = "CHAT"
 ChatTabBtn.TextColor3 = CurrentThemeColor
@@ -490,8 +498,8 @@ ChatTabBtn.ZIndex = 50
 ChatTabBtn.Parent = TabContainer
 
 local ServersTabBtn = Instance.new("TextButton")
-ServersTabBtn.Size = UDim2.new(1/3, 0, 1, 0)
-ServersTabBtn.Position = UDim2.new(1/3, 0, 0, 0)
+ServersTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+ServersTabBtn.Position = UDim2.new(1/4, 0, 0, 0)
 ServersTabBtn.BackgroundTransparency = 1
 ServersTabBtn.Text = "SERVERS"
 ServersTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -500,9 +508,20 @@ ServersTabBtn.TextSize = 10
 ServersTabBtn.ZIndex = 50
 ServersTabBtn.Parent = TabContainer
 
+local MonitorTabBtn = Instance.new("TextButton")
+MonitorTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+MonitorTabBtn.Position = UDim2.new(2/4, 0, 0, 0)
+MonitorTabBtn.BackgroundTransparency = 1
+MonitorTabBtn.Text = "MONITOR"
+MonitorTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+MonitorTabBtn.Font = Enum.Font.GothamBold
+MonitorTabBtn.TextSize = 10
+MonitorTabBtn.ZIndex = 50
+MonitorTabBtn.Parent = TabContainer
+
 local SettingsTabBtn = Instance.new("TextButton")
-SettingsTabBtn.Size = UDim2.new(1/3, 0, 1, 0)
-SettingsTabBtn.Position = UDim2.new(2/3, 0, 0, 0)
+SettingsTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+SettingsTabBtn.Position = UDim2.new(3/4, 0, 0, 0)
 SettingsTabBtn.BackgroundTransparency = 1
 SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -877,6 +896,314 @@ end
 RefreshBtn.Activated:Connect(loadServers)
 
 -- ============================================
+-- MONITOR TAB
+-- ============================================
+local MonitorContentFrame = Instance.new("Frame", MainFrame)
+MonitorContentFrame.Size = UDim2.new(1, 0, 1, -45)
+MonitorContentFrame.Position = UDim2.new(0, 0, 0, 45)
+MonitorContentFrame.BackgroundTransparency = 1
+MonitorContentFrame.Visible = false
+
+local MonHeader = Instance.new("TextLabel")
+MonHeader.Size = UDim2.new(1, -100, 0, 22)
+MonHeader.Position = UDim2.new(0, 15, 0, 8)
+MonHeader.BackgroundTransparency = 1
+MonHeader.Text = "SERVER AKTIF — user online > 0"
+MonHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
+MonHeader.Font = Enum.Font.GothamBold
+MonHeader.TextSize = 11
+MonHeader.TextXAlignment = Enum.TextXAlignment.Left
+MonHeader.Parent = MonitorContentFrame
+
+local MonScanBtn = Instance.new("TextButton")
+MonScanBtn.Size = UDim2.new(0, 80, 0, 22)
+MonScanBtn.Position = UDim2.new(1, -95, 0, 8)
+MonScanBtn.BackgroundColor3 = CurrentThemeColor
+MonScanBtn.Text = "SCAN"
+MonScanBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+MonScanBtn.Font = Enum.Font.GothamBold
+MonScanBtn.TextSize = 10
+MonScanBtn.Parent = MonitorContentFrame
+Instance.new("UICorner", MonScanBtn).CornerRadius = UDim.new(0, 6)
+
+local MonScroller = Instance.new("ScrollingFrame")
+MonScroller.Size = UDim2.new(1, -30, 1, -75)
+MonScroller.Position = UDim2.new(0, 15, 0, 38)
+MonScroller.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+MonScroller.BorderSizePixel = 0
+MonScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
+MonScroller.ScrollBarThickness = 3
+MonScroller.Parent = MonitorContentFrame
+Instance.new("UICorner", MonScroller).CornerRadius = UDim.new(0, 8)
+
+local MonStroke = Instance.new("UIStroke")
+MonStroke.Thickness = 1.5
+MonStroke.Color = CurrentThemeColor
+MonStroke.Parent = MonScroller
+
+local MonLayout = Instance.new("UIListLayout")
+MonLayout.SortOrder = Enum.SortOrder.LayoutOrder
+MonLayout.Padding = UDim.new(0, 4)
+MonLayout.Parent = MonScroller
+
+local MonPadding = Instance.new("UIPadding")
+MonPadding.PaddingTop = UDim.new(0, 6)
+MonPadding.PaddingBottom = UDim.new(0, 6)
+MonPadding.PaddingLeft = UDim.new(0, 6)
+MonPadding.PaddingRight = UDim.new(0, 6)
+MonPadding.Parent = MonScroller
+
+local MonStatus = Instance.new("TextLabel")
+MonStatus.Size = UDim2.new(1, -30, 0, 16)
+MonStatus.Position = UDim2.new(0, 15, 1, -20)
+MonStatus.BackgroundTransparency = 1
+MonStatus.Text = "Tekan SCAN untuk memindai server aktif"
+MonStatus.TextColor3 = Color3.fromRGB(150, 150, 160)
+MonStatus.Font = Enum.Font.Gotham
+MonStatus.TextSize = 10
+MonStatus.TextXAlignment = Enum.TextXAlignment.Left
+MonStatus.Parent = MonitorContentFrame
+
+-- ── MONITOR HELPERS ──
+local function monHttpGet(url)
+    local res = request_func({ Url = url, Method = "GET" })
+    if not res or res.StatusCode ~= 200 or not res.Body or res.Body == "null" then
+        return nil
+    end
+    local ok, decoded = pcall(function() return HttpService:JSONDecode(res.Body) end)
+    if not ok then return nil end
+    return decoded
+end
+
+local function monTsToNum(ts)
+    local n = tonumber(ts)
+    if not n then return 0 end
+    if n > 100000000000 then n = n / 1000 end
+    return n
+end
+
+local function monHumanAgo(ts)
+    local n = monTsToNum(ts)
+    if n == 0 then return "-" end
+    local diff = os.time() - math.floor(n)
+    if diff < 60 then return "baru saja" end
+    if diff < 3600 then return math.floor(diff / 60) .. "m lalu" end
+    local h = math.floor(diff / 3600)
+    local m = math.floor((diff % 3600) / 60)
+    if h < 24 then
+        if m == 0 then return h .. "j lalu" end
+        return h .. "j " .. m .. "m lalu"
+    end
+    local d = math.floor(h / 24)
+    local hr = h % 24
+    if hr == 0 then return d .. "h lalu" end
+    return d .. "h " .. hr .. "j lalu"
+end
+
+local function scanAllServersMonitor()
+    -- STEP 1: SecretTyping (wajib)
+    local typingRoot = monHttpGet(FIREBASE_BASE .. "/" .. MONITOR_TYPING_PREFIX .. ".json")
+    if not typingRoot or type(typingRoot) ~= "table" then
+        return nil, "Gagal ambil SecretTyping"
+    end
+
+    -- STEP 2: SecretChat (opsional — untuk jumlah pesan)
+    local chatRoot = monHttpGet(FIREBASE_BASE .. "/" .. MONITOR_CHAT_PREFIX .. ".json")
+    if not chatRoot or type(chatRoot) ~= "table" then
+        chatRoot = {}
+    end
+
+    -- STEP 3: parse
+    local servers = {}
+    for id, typingData in pairs(typingRoot) do
+        local userCount = 0
+        local newestTyping = 0
+        if type(typingData) == "table" then
+            for _, entry in pairs(typingData) do
+                if type(entry) == "table" then
+                    userCount = userCount + 1
+                    local t = monTsToNum(entry.Timestamp or entry.timestamp)
+                    if t > newestTyping then newestTyping = t end
+                end
+            end
+        end
+
+        local chatData = chatRoot[id]
+        local messageCount = 0
+        local newestChat = 0
+        if type(chatData) == "table" then
+            for _, msg in pairs(chatData) do
+                if type(msg) == "table" then
+                    messageCount = messageCount + 1
+                    local t = monTsToNum(msg.Timestamp)
+                    if t > newestChat then newestChat = t end
+                end
+            end
+        end
+
+        if userCount > 0 then
+            table.insert(servers, {
+                id            = id,
+                typingKey     = MONITOR_TYPING_PREFIX .. id,
+                chatKey       = MONITOR_CHAT_PREFIX .. id,
+                userCount     = userCount,
+                messageCount  = messageCount,
+                newestTs      = math.max(newestTyping, newestChat),
+            })
+        end
+    end
+
+    table.sort(servers, function(a, b) return a.newestTs > b.newestTs end)
+    return servers
+end
+
+local monScanning = false
+
+local function clearMonitorList()
+    for _, c in ipairs(MonScroller:GetChildren()) do
+        if c:IsA("TextButton") or c:IsA("TextLabel") then c:Destroy() end
+    end
+    MonScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
+end
+
+local function makeMonitorRow(index, data)
+    local isCurrent = (game.JobId ~= "" and data.id == game.JobId)
+    local row = Instance.new("TextButton")
+    row.Size = UDim2.new(1, 0, 0, 40)
+    row.BackgroundColor3 = isCurrent and Color3.fromRGB(40, 50, 40) or Color3.fromRGB(28, 28, 36)
+    row.Text = ""
+    row.AutoButtonColor = false
+    row.LayoutOrder = index
+    row.Parent = MonScroller
+    Instance.new("UICorner", row).CornerRadius = UDim.new(0, 6)
+    local st = Instance.new("UIStroke")
+    st.Thickness = 1
+    st.Color = isCurrent and Color3.fromRGB(100, 200, 120) or CurrentThemeColor
+    st.Transparency = 0.4
+    st.Parent = row
+
+    local numLbl = Instance.new("TextLabel")
+    numLbl.Size = UDim2.new(0, 24, 1, 0)
+    numLbl.Position = UDim2.new(0, 6, 0, 0)
+    numLbl.BackgroundTransparency = 1
+    numLbl.Text = tostring(index)
+    numLbl.TextColor3 = Color3.fromRGB(150, 150, 160)
+    numLbl.Font = Enum.Font.GothamBold
+    numLbl.TextSize = 10
+    numLbl.Parent = row
+
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.Size = UDim2.new(1, -160, 0, 18)
+    nameLbl.Position = UDim2.new(0, 34, 0, 3)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = (isCurrent and "★ " or "") .. data.typingKey
+    nameLbl.TextColor3 = Color3.fromRGB(230, 230, 235)
+    nameLbl.Font = Enum.Font.GothamBold
+    nameLbl.TextSize = 10
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+    nameLbl.Parent = row
+
+    local infoLbl = Instance.new("TextLabel")
+    infoLbl.Size = UDim2.new(1, -160, 0, 14)
+    infoLbl.Position = UDim2.new(0, 34, 0, 21)
+    infoLbl.BackgroundTransparency = 1
+    infoLbl.Text = string.format("%d user • %d pesan • %s", data.userCount, data.messageCount, monHumanAgo(data.newestTs))
+    infoLbl.TextColor3 = Color3.fromRGB(150, 200, 160)
+    infoLbl.Font = Enum.Font.Gotham
+    infoLbl.TextSize = 9
+    infoLbl.TextXAlignment = Enum.TextXAlignment.Left
+    infoLbl.Parent = row
+
+    if not isCurrent then
+        local joinBtn = Instance.new("TextButton")
+        joinBtn.Size = UDim2.new(0, 50, 0, 26)
+        joinBtn.Position = UDim2.new(1, -56, 0.5, -13)
+        joinBtn.BackgroundColor3 = Color3.fromRGB(52, 120, 220)
+        joinBtn.Text = "JOIN"
+        joinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        joinBtn.Font = Enum.Font.GothamBold
+        joinBtn.TextSize = 10
+        joinBtn.Parent = row
+        Instance.new("UICorner", joinBtn).CornerRadius = UDim.new(0, 6)
+
+        joinBtn.Activated:Connect(function()
+            MonStatus.Text = "⏳ Teleport ke " .. string.sub(data.id, 1, 8) .. "..."
+            MonStatus.TextColor3 = CurrentThemeColor
+            pcall(function()
+                TeleportService:TeleportToPlaceInstance(game.PlaceId, data.id, LocalPlayer)
+            end)
+        end)
+    end
+end
+
+local function renderMonitorList(servers)
+    clearMonitorList()
+    if #servers == 0 then
+        MonScroller.CanvasSize = UDim2.new(0, 0, 0, 50)
+        MonStatus.Text = "Tidak ada server dengan user aktif."
+        MonStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
+        return
+    end
+    local shown = math.min(#servers, MONITOR_MAX_RENDER)
+    for i = 1, shown do
+        makeMonitorRow(i, servers[i])
+    end
+    local h = shown * 44 + 12
+    if #servers > shown then
+        local note = Instance.new("TextLabel")
+        note.Size = UDim2.new(1, 0, 0, 20)
+        note.BackgroundTransparency = 1
+        note.Text = string.format("... dan %d server lainnya", #servers - shown)
+        note.TextColor3 = Color3.fromRGB(140, 140, 150)
+        note.Font = Enum.Font.Gotham
+        note.TextSize = 10
+        note.Parent = MonScroller
+        h = h + 24
+    end
+    MonScroller.CanvasSize = UDim2.new(0, 0, 0, h)
+    MonStatus.Text = string.format("✅ %d server dengan user aktif.", #servers)
+    MonStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
+end
+
+local function doMonitorScan()
+    if monScanning then return end
+    monScanning = true
+    MonScanBtn.Text = "⏳..."
+    MonScanBtn.BackgroundColor3 = Color3.fromRGB(120, 120, 120)
+    MonStatus.Text = "Memindai semua server (bulk request)..."
+    MonStatus.TextColor3 = Color3.fromRGB(200, 200, 160)
+    clearMonitorList()
+
+    task.spawn(function()
+        local ok, serversOrErr = pcall(scanAllServersMonitor)
+        if not ok then
+            MonStatus.Text = "❌ Error: " .. tostring(serversOrErr)
+            MonStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
+        elseif serversOrErr == nil then
+            MonStatus.Text = "❌ Gagal ambil data server."
+            MonStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
+        else
+            renderMonitorList(serversOrErr)
+        end
+        monScanning = false
+        MonScanBtn.Text = "SCAN"
+        MonScanBtn.BackgroundColor3 = CurrentThemeColor
+    end)
+end
+
+MonScanBtn.Activated:Connect(doMonitorScan)
+
+-- Auto refresh monitor (hanya saat tab aktif)
+task.spawn(function()
+    while task.wait(MONITOR_AUTO_REFRESH) do
+        if ScreenGui and ScreenGui.Parent and MonitorContentFrame.Visible and not monScanning and IsFullyLoaded then
+            doMonitorScan()
+        end
+    end
+end)
+
+-- ============================================
 -- SETTINGS TAB
 -- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
@@ -997,9 +1324,7 @@ Players.PlayerRemoving:Connect(function()
     rebuildDropdown()
 end)
 
--- ============================================
--- RGB TOGGLE (di Settings)
--- ============================================
+-- RGB TOGGLE
 local RGBToggleBtn = Instance.new("TextButton")
 RGBToggleBtn.Size = UDim2.new(1, -30, 0, 32)
 RGBToggleBtn.Position = UDim2.new(0, 15, 0, 172)
@@ -1459,14 +1784,17 @@ local function SwitchTab(tab)
     local muted = Color3.fromRGB(150, 150, 160)
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
+    MonitorTabBtn.TextColor3 = (tab == "Monitor") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
+    MonitorContentFrame.Visible = (tab == "Monitor")
     SettingsContentFrame.Visible = (tab == "Settings")
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
 ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
+MonitorTabBtn.Activated:Connect(function() SwitchTab("Monitor") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
 
 SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
@@ -1483,7 +1811,6 @@ local function startChatSystem()
     IsFullyLoaded = true
     MainFrame.Visible = true
 
-    -- Center setelah UI beneran ter-render
     task.defer(function()
         task.wait(0.1)
         if MainFrame and MainFrame.Parent then
@@ -1491,7 +1818,7 @@ local function startChatSystem()
         end
     end)
 
-    -- AUTO SET RP NAME (sekali, setelah 1 detik)
+    -- AUTO SET RP NAME
     task.spawn(function()
         task.wait(1)
         pcall(function()
@@ -1501,7 +1828,7 @@ local function startChatSystem()
         end)
     end)
 
-    -- AUTO NYALAKAN RGB (setelah 1.5 detik)
+    -- AUTO NYALAKAN RGB
     task.spawn(function()
         task.wait(1.5)
         if not RGB_ACTIVE then
@@ -1514,6 +1841,15 @@ local function startChatSystem()
         end
     end)
 
+    -- AUTO SCAN MONITOR saat pertama buka
+    task.spawn(function()
+        task.wait(2)
+        if MonitorContentFrame and not monScanning then
+            doMonitorScan()
+        end
+    end)
+
+    -- POLLING CHAT
     task.spawn(function()
         while task.wait(1.5) do
             if not ScreenGui or not ScreenGui.Parent then break end
