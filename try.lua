@@ -1,13 +1,16 @@
 --[[
     RISER CHAT — SPOOF BY NAME
-    Modified Version v4
+    Modified Version v6
     By soq_lnx
 
     - Splash: "RISER CHAT" (kotak tengah, double border)
     - Tab: CHAT + SERVERS + SETTINGS
-    - Server list: fetch dari Vercel API (sorongtechone-logger.vercel.app/api)
-      → auto-refresh tiap 30 detik, filter timeout 5 menit, sort by last_ts
-    - Klik server = auto join (TeleportToPlaceInstance)
+    - Server list: fetch dari Vercel API — MANUAL via tombol REFRESH
+      → gak ada auto-refresh
+      → countdown display "REFRESH (30s)" setelah klik, tombol disable sampai 0
+      → dedup by server key (fix duplikat)
+      → filter timeout 5 menit, sort by last_ts
+    - Klik server = dialog konfirmasi dulu sebelum teleport
     - Selector: nama pemain di server (auto-refresh join/leave)
     - Kirim chat: Sender = nama yang dipilih → Firebase
     - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
@@ -53,10 +56,9 @@ local MAX_RENDERED_IDS = 2000
 
 -- Vercel API config
 local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
-local SERVER_REFRESH_INTERVAL = 30
+local SERVER_COOLDOWN = 30      -- tombol REFRESH terkunci selama ini setelah diklik
 local SERVER_TIMEOUT_SECONDS = 5 * 60
 
--- Ukuran tetap (satu ukuran saja)
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 
 -- ============================================
@@ -89,7 +91,6 @@ local function findRemote(name)
     return nil
 end
 
--- Cari nama yang benar dulu, baru fallback
 ColorRemote = findRemote("1RPNam1eColo1r") or findRemote("ColorRemote")
 NameRemote  = findRemote("1RPNam1eTex1t")  or findRemote("NameRemote")
 
@@ -228,7 +229,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "MODIFIED VERSION v4"
+SplashSub.Text = "MODIFIED VERSION v6"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -383,7 +384,7 @@ local function clampFrameToScreen(frame)
     end
 end
 
--- Drag logic (clamp saat drag)
+-- Drag logic
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -442,7 +443,6 @@ UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
 
--- Re-center kalau viewport berubah
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
         if MainFrame and MainFrame.Parent and IsFullyLoaded then
@@ -701,7 +701,7 @@ ImageMenuBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SERVERS TAB (Vercel API)
+-- SERVERS TAB (Vercel API) — v6 MANUAL ONLY
 -- ============================================
 local ServersContentFrame = Instance.new("Frame", MainFrame)
 ServersContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -710,10 +710,10 @@ ServersContentFrame.BackgroundTransparency = 1
 ServersContentFrame.Visible = false
 
 local SrvHeader = Instance.new("TextLabel")
-SrvHeader.Size = UDim2.new(1, -100, 0, 22)
+SrvHeader.Size = UDim2.new(1, -160, 0, 22)
 SrvHeader.Position = UDim2.new(0, 15, 0, 8)
 SrvHeader.BackgroundTransparency = 1
-SrvHeader.Text = "ACTIVE SERVERS — auto refresh 30s"
+SrvHeader.Text = "ACTIVE SERVERS — klik REFRESH untuk load"
 SrvHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
 SrvHeader.Font = Enum.Font.GothamBold
 SrvHeader.TextSize = 11
@@ -721,8 +721,8 @@ SrvHeader.TextXAlignment = Enum.TextXAlignment.Left
 SrvHeader.Parent = ServersContentFrame
 
 local RefreshBtn = Instance.new("TextButton")
-RefreshBtn.Size = UDim2.new(0, 70, 0, 22)
-RefreshBtn.Position = UDim2.new(1, -85, 0, 8)
+RefreshBtn.Size = UDim2.new(0, 130, 0, 22)
+RefreshBtn.Position = UDim2.new(1, -145, 0, 8)
 RefreshBtn.BackgroundColor3 = SecondaryBG
 RefreshBtn.Text = "REFRESH"
 RefreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -733,6 +733,12 @@ RefreshBtn.Parent = ServersContentFrame
 local RfCorner = Instance.new("UICorner")
 RfCorner.CornerRadius = UDim.new(0, 6)
 RfCorner.Parent = RefreshBtn
+
+local RfStroke = Instance.new("UIStroke")
+RfStroke.Thickness = 1
+RfStroke.Color = CurrentThemeColor
+RfStroke.Transparency = 0.4
+RfStroke.Parent = RefreshBtn
 
 local SrvScroller = Instance.new("ScrollingFrame")
 SrvScroller.Size = UDim2.new(1, -30, 1, -75)
@@ -768,27 +774,165 @@ local SrvStatus = Instance.new("TextLabel")
 SrvStatus.Size = UDim2.new(1, -30, 0, 16)
 SrvStatus.Position = UDim2.new(0, 15, 1, -20)
 SrvStatus.BackgroundTransparency = 1
-SrvStatus.Text = "Tekan REFRESH atau tunggu auto-refresh (30s)"
+SrvStatus.Text = "Klik REFRESH untuk load daftar server"
 SrvStatus.TextColor3 = Color3.fromRGB(150, 150, 160)
 SrvStatus.Font = Enum.Font.Gotham
 SrvStatus.TextSize = 10
 SrvStatus.TextXAlignment = Enum.TextXAlignment.Left
 SrvStatus.Parent = ServersContentFrame
 
-local function teleportToJob(jobId)
-    if not jobId or jobId == "" then return end
-    local ok, err = pcall(function()
-        TeleportService:TeleportToPlaceInstance(game.PlaceId, jobId, LocalPlayer)
-    end)
-    if not ok then
-        SrvStatus.Text = "❌ Teleport gagal: " .. tostring(err)
-        SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
-    else
-        SrvStatus.Text = "⏳ Teleport ke " .. string.sub(jobId, 1, 8) .. "..."
-        SrvStatus.TextColor3 = CurrentThemeColor
-    end
+-- ============================================
+-- CONFIRM JOIN DIALOG
+-- ============================================
+local ConfirmOverlay = Instance.new("Frame")
+ConfirmOverlay.Size = UDim2.new(1, 0, 1, 0)
+ConfirmOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+ConfirmOverlay.BackgroundTransparency = 0.5
+ConfirmOverlay.BorderSizePixel = 0
+ConfirmOverlay.Visible = false
+ConfirmOverlay.ZIndex = 200
+ConfirmOverlay.Parent = MainFrame
+
+local ConfirmBox = Instance.new("Frame")
+ConfirmBox.Size = UDim2.new(0, 340, 0, 160)
+ConfirmBox.Position = UDim2.new(0.5, -170, 0.5, -80)
+ConfirmBox.BackgroundColor3 = DarkBG
+ConfirmBox.BorderSizePixel = 0
+ConfirmBox.ZIndex = 201
+ConfirmBox.Parent = ConfirmOverlay
+
+local CB_Corner = Instance.new("UICorner")
+CB_Corner.CornerRadius = UDim.new(0, 12)
+CB_Corner.Parent = ConfirmBox
+
+local CB_Stroke = Instance.new("UIStroke")
+CB_Stroke.Thickness = 2
+CB_Stroke.Color = CurrentThemeColor
+CB_Stroke.Parent = ConfirmBox
+
+local CB_Title = Instance.new("TextLabel")
+CB_Title.Size = UDim2.new(1, -30, 0, 22)
+CB_Title.Position = UDim2.new(0, 15, 0, 15)
+CB_Title.BackgroundTransparency = 1
+CB_Title.Text = "KONFIRMASI JOIN SERVER"
+CB_Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+CB_Title.Font = Enum.Font.GothamBold
+CB_Title.TextSize = 13
+CB_Title.TextXAlignment = Enum.TextXAlignment.Left
+CB_Title.ZIndex = 202
+CB_Title.Parent = ConfirmBox
+
+local CB_JobId = Instance.new("TextLabel")
+CB_JobId.Size = UDim2.new(1, -30, 0, 16)
+CB_JobId.Position = UDim2.new(0, 15, 0, 40)
+CB_JobId.BackgroundTransparency = 1
+CB_JobId.Text = "Job ID: ..."
+CB_JobId.TextColor3 = CurrentThemeColor
+CB_JobId.Font = Enum.Font.Code
+CB_JobId.TextSize = 10
+CB_JobId.TextXAlignment = Enum.TextXAlignment.Left
+CB_JobId.ZIndex = 202
+CB_JobId.Parent = ConfirmBox
+
+local CB_Info = Instance.new("TextLabel")
+CB_Info.Size = UDim2.new(1, -30, 0, 30)
+CB_Info.Position = UDim2.new(0, 15, 0, 60)
+CB_Info.BackgroundTransparency = 1
+CB_Info.Text = ""
+CB_Info.TextColor3 = Color3.fromRGB(200, 200, 210)
+CB_Info.Font = Enum.Font.Gotham
+CB_Info.TextSize = 10
+CB_Info.TextWrapped = true
+CB_Info.TextXAlignment = Enum.TextXAlignment.Left
+CB_Info.ZIndex = 202
+CB_Info.Parent = ConfirmBox
+
+local CB_Yes = Instance.new("TextButton")
+CB_Yes.Size = UDim2.new(0, 140, 0, 32)
+CB_Yes.Position = UDim2.new(0, 15, 1, -47)
+CB_Yes.BackgroundColor3 = CurrentThemeColor
+CB_Yes.Text = "JOIN SEKARANG"
+CB_Yes.TextColor3 = Color3.fromRGB(255, 255, 255)
+CB_Yes.Font = Enum.Font.GothamBold
+CB_Yes.TextSize = 11
+CB_Yes.ZIndex = 202
+CB_Yes.Parent = ConfirmBox
+
+local CBY_Corner = Instance.new("UICorner")
+CBY_Corner.CornerRadius = UDim.new(0, 8)
+CBY_Corner.Parent = CB_Yes
+
+local CB_No = Instance.new("TextButton")
+CB_No.Size = UDim2.new(0, 140, 0, 32)
+CB_No.Position = UDim2.new(1, -155, 1, -47)
+CB_No.BackgroundColor3 = SecondaryBG
+CB_No.Text = "BATAL"
+CB_No.TextColor3 = Color3.fromRGB(255, 255, 255)
+CB_No.Font = Enum.Font.GothamBold
+CB_No.TextSize = 11
+CB_No.ZIndex = 202
+CB_No.Parent = ConfirmBox
+
+local CBN_Corner = Instance.new("UICorner")
+CBN_Corner.CornerRadius = UDim.new(0, 8)
+CBN_Corner.Parent = CB_No
+
+local CBN_Stroke = Instance.new("UIStroke")
+CBN_Stroke.Thickness = 1
+CBN_Stroke.Color = Color3.fromRGB(80, 80, 90)
+CBN_Stroke.Parent = CB_No
+
+local pendingJoinJobId = nil
+
+local function showConfirmDialog(jobId, infoText)
+    pendingJoinJobId = jobId
+    CB_JobId.Text = "Job ID: " .. string.sub(jobId, 1, 20) .. "..."
+    CB_Info.Text = infoText or ""
+    ConfirmOverlay.Visible = true
+    ConfirmOverlay.BackgroundTransparency = 1
+    ConfirmBox.Size = UDim2.new(0, 300, 0, 140)
+    ConfirmBox.Position = UDim2.new(0.5, -150, 0.5, -70)
+    TweenService:Create(ConfirmOverlay, TweenInfo.new(0.2), { BackgroundTransparency = 0.5 }):Play()
+    TweenService:Create(ConfirmBox, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, 340, 0, 160),
+        Position = UDim2.new(0.5, -170, 0.5, -80)
+    }):Play()
 end
 
+local function hideConfirmDialog()
+    TweenService:Create(ConfirmOverlay, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+    TweenService:Create(ConfirmBox, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        Size = UDim2.new(0, 300, 0, 140),
+        Position = UDim2.new(0.5, -150, 0.5, -70)
+    }):Play()
+    task.delay(0.22, function()
+        ConfirmOverlay.Visible = false
+        pendingJoinJobId = nil
+    end)
+end
+
+CB_No.Activated:Connect(hideConfirmDialog)
+
+CB_Yes.Activated:Connect(function()
+    local jid = pendingJoinJobId
+    hideConfirmDialog()
+    if not jid then return end
+    SrvStatus.Text = "⏳ Teleport ke " .. string.sub(jid, 1, 8) .. "..."
+    SrvStatus.TextColor3 = CurrentThemeColor
+    task.spawn(function()
+        local ok, err = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, jid, LocalPlayer)
+        end)
+        if not ok then
+            SrvStatus.Text = "❌ Teleport gagal: " .. tostring(err)
+            SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
+        end
+    end)
+end)
+
+-- ============================================
+-- HELPER
+-- ============================================
 local function formatTimestamp(ts)
     if not ts or ts == 0 then return "?" end
     local diff = os.time() - math.floor(ts)
@@ -800,8 +944,7 @@ end
 
 local function stripTags(s)
     if not s then return "" end
-    s = string.gsub(s, "<.->", "")
-    return s
+    return (string.gsub(s, "<.->", ""))
 end
 
 local function isImageText(s)
@@ -813,7 +956,6 @@ local function createServerItem(server, index)
     local rawJobId = server.server
     if not rawJobId then return end
 
-    -- Strip prefix "SecretChat_"
     local jobId = string.gsub(rawJobId, "^SecretChat_", "")
 
     local onlineCount = server.online_count or 0
@@ -843,7 +985,6 @@ local function createServerItem(server, index)
     IStroke.Transparency = 0.4
     IStroke.Parent = Item
 
-    -- Line 1: Job ID + Online count
     local JobLbl = Instance.new("TextLabel")
     JobLbl.Size = UDim2.new(1, -100, 0, 16)
     JobLbl.Position = UDim2.new(0, 8, 0, 4)
@@ -866,7 +1007,6 @@ local function createServerItem(server, index)
     OnlineLbl.TextXAlignment = Enum.TextXAlignment.Right
     OnlineLbl.Parent = Item
 
-    -- Line 2: Last sender + last chat preview
     local PreviewLbl = Instance.new("TextLabel")
     PreviewLbl.Size = UDim2.new(1, -16, 0, 14)
     PreviewLbl.Position = UDim2.new(0, 8, 0, 22)
@@ -885,7 +1025,6 @@ local function createServerItem(server, index)
     PreviewLbl.TextXAlignment = Enum.TextXAlignment.Left
     PreviewLbl.Parent = Item
 
-    -- Line 3: Online names + time
     local NamesLbl = Instance.new("TextLabel")
     NamesLbl.Size = UDim2.new(1, -90, 0, 14)
     NamesLbl.Position = UDim2.new(0, 8, 0, 38)
@@ -911,17 +1050,61 @@ local function createServerItem(server, index)
     TimeLbl.Parent = Item
 
     Item.Activated:Connect(function()
-        SrvStatus.Text = "⏳ Join server " .. string.sub(jobId, 1, 12) .. "..."
-        SrvStatus.TextColor3 = CurrentThemeColor
-        teleportToJob(jobId)
+        local info = onlineCount .. " online • last " .. formatTimestamp(lastTs)
+        if isStale then
+            info = info .. "\n⚠ Server dekat timeout (>5 menit)"
+        end
+        showConfirmDialog(jobId, info)
+    end)
+end
+
+-- ============================================
+-- LOAD SERVERS (manual, dedup by server key)
+-- ============================================
+local isFetching = false
+local refreshCooldownActive = false
+local cooldownRemaining = 0
+
+local function setRefreshButtonState()
+    if refreshCooldownActive then
+        RefreshBtn.Text = "WAIT (" .. cooldownRemaining .. "s)"
+        RefreshBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+        RfStroke.Color = Color3.fromRGB(80, 80, 90)
+    elseif isFetching then
+        RefreshBtn.Text = "LOADING..."
+        RefreshBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+        RfStroke.Color = CurrentThemeColor
+    else
+        RefreshBtn.Text = "REFRESH"
+        RefreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        RfStroke.Color = CurrentThemeColor
+    end
+end
+
+local function startCooldown()
+    refreshCooldownActive = true
+    cooldownRemaining = SERVER_COOLDOWN
+    setRefreshButtonState()
+    task.spawn(function()
+        while cooldownRemaining > 0 do
+            task.wait(1)
+            cooldownRemaining = cooldownRemaining - 1
+            setRefreshButtonState()
+        end
+        refreshCooldownActive = false
+        setRefreshButtonState()
     end)
 end
 
 local function loadServers()
+    if isFetching or refreshCooldownActive then return end
+    isFetching = true
+    setRefreshButtonState()
+
     for _, child in ipairs(SrvScroller:GetChildren()) do
         if child:IsA("TextButton") then child:Destroy() end
     end
-    SrvStatus.Text = "⏳ Mengambil daftar server dari logger..."
+    SrvStatus.Text = "⏳ Mengambil daftar server..."
     SrvStatus.TextColor3 = Color3.fromRGB(200, 200, 200)
 
     task.spawn(function()
@@ -933,26 +1116,40 @@ local function loadServers()
             return HttpService:JSONDecode(res.Body)
         end)
 
+        isFetching = false
+
         if not ok or not result or not result.servers then
             SrvStatus.Text = "❌ Gagal load: " .. tostring(result)
             SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
+            setRefreshButtonState()
             return
         end
 
-        -- Filter: buang server > 5 menit, dan buang server kita sendiri
+        -- Dedup: pakai map server key → entry terbaru
+        local dedupMap = {}
+        for _, srv in ipairs(result.servers) do
+            local key = srv.server
+            if key then
+                local existing = dedupMap[key]
+                if not existing or (srv.last_ts or 0) > (existing.last_ts or 0) then
+                    dedupMap[key] = srv
+                end
+            end
+        end
+
+        -- Filter timeout + buang server sendiri
         local activeServers = {}
         local now = os.time()
         local selfName = "SecretChat_" .. game.JobId
-        for _, srv in ipairs(result.servers) do
+        for key, srv in pairs(dedupMap) do
             local ts = math.floor(srv.last_ts or 0)
             local age = now - ts
-            local isSelf = (srv.server == selfName)
+            local isSelf = (key == selfName)
             if age <= SERVER_TIMEOUT_SECONDS and not isSelf then
                 table.insert(activeServers, srv)
             end
         end
 
-        -- Sort by last_ts terbaru
         table.sort(activeServers, function(a, b)
             return (a.last_ts or 0) > (b.last_ts or 0)
         end)
@@ -967,22 +1164,29 @@ local function loadServers()
             SrvStatus.Text = "Tidak ada server aktif (semua >5 menit atau kosong)"
             SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
         else
-            SrvStatus.Text = "✅ " .. #activeServers .. " server aktif. Auto-refresh 30s. Klik untuk join."
+            SrvStatus.Text = "✅ " .. #activeServers .. " server aktif • klik untuk join"
             SrvStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
         end
+
+        setRefreshButtonState()
+        startCooldown()
     end)
 end
 
--- Auto-refresh tiap 30 detik (hanya saat tab SERVERS aktif)
-task.spawn(function()
-    while task.wait(SERVER_REFRESH_INTERVAL) do
-        if ServersContentFrame and ServersContentFrame.Parent and ServersContentFrame.Visible then
-            loadServers()
-        end
-    end
+-- Tombol REFRESH = manual only
+RefreshBtn.Activated:Connect(function()
+    if isFetching or refreshCooldownActive then return end
+    loadServers()
 end)
 
-RefreshBtn.Activated:Connect(loadServers)
+-- Load pertama kali saat tab SERVERS pertama dibuka
+local firstServersOpen = true
+ServersTabBtn.Activated:Connect(function()
+    if firstServersOpen then
+        firstServersOpen = false
+        loadServers()
+    end
+end)
 
 -- ============================================
 -- SETTINGS TAB
@@ -1569,11 +1773,6 @@ local function SwitchTab(tab)
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
     SettingsContentFrame.Visible = (tab == "Settings")
-
-    -- Auto-load server list saat pindah ke tab SERVERS
-    if tab == "Servers" then
-        loadServers()
-    end
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
@@ -1594,7 +1793,6 @@ local function startChatSystem()
     IsFullyLoaded = true
     MainFrame.Visible = true
 
-    -- Center setelah UI beneran ter-render
     task.defer(function()
         task.wait(0.1)
         if MainFrame and MainFrame.Parent then
