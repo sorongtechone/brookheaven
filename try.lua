@@ -1,12 +1,13 @@
 --[[
     RISER CHAT — SPOOF BY NAME
-    Modified Version v3
+    Modified Version v4
     By soq_lnx
 
     - Splash: "RISER CHAT" (kotak tengah, double border)
     - Tab: CHAT + SERVERS + SETTINGS
-    - Server list: fetch dari games.roblox.com, klik = auto join (TeleportToPlaceInstance)
-    - Manual Join: ketik Job ID manual → tombol JOIN (di header tab SERVERS)
+    - Server list: fetch dari Vercel API (sorongtechone-logger.vercel.app/api)
+      → auto-refresh tiap 30 detik, filter timeout 5 menit, sort by last_ts
+    - Klik server = auto join (TeleportToPlaceInstance)
     - Selector: nama pemain di server (auto-refresh join/leave)
     - Kirim chat: Sender = nama yang dipilih → Firebase
     - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
@@ -49,6 +50,11 @@ local uiToggled = true
 local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
+
+-- Vercel API config
+local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
+local SERVER_REFRESH_INTERVAL = 30
+local SERVER_TIMEOUT_SECONDS = 5 * 60
 
 -- Ukuran tetap (satu ukuran saja)
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
@@ -222,7 +228,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "MODIFIED VERSION v3"
+SplashSub.Text = "MODIFIED VERSION v4"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -695,7 +701,7 @@ ImageMenuBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SERVERS TAB
+-- SERVERS TAB (Vercel API)
 -- ============================================
 local ServersContentFrame = Instance.new("Frame", MainFrame)
 ServersContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -704,61 +710,19 @@ ServersContentFrame.BackgroundTransparency = 1
 ServersContentFrame.Visible = false
 
 local SrvHeader = Instance.new("TextLabel")
-SrvHeader.Size = UDim2.new(1, -290, 0, 22)
+SrvHeader.Size = UDim2.new(1, -100, 0, 22)
 SrvHeader.Position = UDim2.new(0, 15, 0, 8)
 SrvHeader.BackgroundTransparency = 1
-SrvHeader.Text = "SERVER LIST — Place: " .. tostring(game.PlaceId)
+SrvHeader.Text = "ACTIVE SERVERS — auto refresh 30s"
 SrvHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
 SrvHeader.Font = Enum.Font.GothamBold
 SrvHeader.TextSize = 11
 SrvHeader.TextXAlignment = Enum.TextXAlignment.Left
 SrvHeader.Parent = ServersContentFrame
 
--- MANUAL JOIN FORM (Job ID)
-local ManualJoinBox = Instance.new("TextBox")
-ManualJoinBox.Size = UDim2.new(0, 150, 0, 22)
-ManualJoinBox.Position = UDim2.new(1, -235, 0, 8)
-ManualJoinBox.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-ManualJoinBox.PlaceholderText = "Job ID manual..."
-ManualJoinBox.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-ManualJoinBox.Text = ""
-ManualJoinBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-ManualJoinBox.Font = Enum.Font.Code
-ManualJoinBox.TextSize = 10
-ManualJoinBox.TextXAlignment = Enum.TextXAlignment.Left
-ManualJoinBox.ClearTextOnFocus = false
-ManualJoinBox.Parent = ServersContentFrame
-
-local MJBCorner = Instance.new("UICorner")
-MJBCorner.CornerRadius = UDim.new(0, 6)
-MJBCorner.Parent = ManualJoinBox
-
-local MJBStroke = Instance.new("UIStroke")
-MJBStroke.Thickness = 1.5
-MJBStroke.Color = CurrentThemeColor
-MJBStroke.Parent = ManualJoinBox
-
-local MJBPad = Instance.new("UIPadding")
-MJBPad.PaddingLeft = UDim.new(0, 6)
-MJBPad.Parent = ManualJoinBox
-
-local ManualJoinBtn = Instance.new("TextButton")
-ManualJoinBtn.Size = UDim2.new(0, 50, 0, 22)
-ManualJoinBtn.Position = UDim2.new(1, -80, 0, 8)
-ManualJoinBtn.BackgroundColor3 = CurrentThemeColor
-ManualJoinBtn.Text = "JOIN"
-ManualJoinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ManualJoinBtn.Font = Enum.Font.GothamBold
-ManualJoinBtn.TextSize = 10
-ManualJoinBtn.Parent = ServersContentFrame
-
-local MJBCorner2 = Instance.new("UICorner")
-MJBCorner2.CornerRadius = UDim.new(0, 6)
-MJBCorner2.Parent = ManualJoinBtn
-
 local RefreshBtn = Instance.new("TextButton")
 RefreshBtn.Size = UDim2.new(0, 70, 0, 22)
-RefreshBtn.Position = UDim2.new(1, -75, 0, 8)
+RefreshBtn.Position = UDim2.new(1, -85, 0, 8)
 RefreshBtn.BackgroundColor3 = SecondaryBG
 RefreshBtn.Text = "REFRESH"
 RefreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -804,7 +768,7 @@ local SrvStatus = Instance.new("TextLabel")
 SrvStatus.Size = UDim2.new(1, -30, 0, 16)
 SrvStatus.Position = UDim2.new(0, 15, 1, -20)
 SrvStatus.BackgroundTransparency = 1
-SrvStatus.Text = "Tekan REFRESH untuk load server, atau isi Job ID lalu JOIN"
+SrvStatus.Text = "Tekan REFRESH atau tunggu auto-refresh (30s)"
 SrvStatus.TextColor3 = Color3.fromRGB(150, 150, 160)
 SrvStatus.Font = Enum.Font.Gotham
 SrvStatus.TextSize = 10
@@ -825,119 +789,198 @@ local function teleportToJob(jobId)
     end
 end
 
-ManualJoinBtn.Activated:Connect(function()
-    local jobId = string.gsub(ManualJoinBox.Text or "", "%s+", "")
-    if jobId == "" then
-        SrvStatus.Text = "⚠️ Job ID kosong, isi dulu!"
-        SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
-        return
-    end
-    if #jobId < 20 then
-        SrvStatus.Text = "⚠️ Job ID keliatan gak valid (terlalu pendek)"
-        SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
-        return
-    end
-    teleportToJob(jobId)
-    ManualJoinBox.Text = ""
-end)
+local function formatTimestamp(ts)
+    if not ts or ts == 0 then return "?" end
+    local diff = os.time() - math.floor(ts)
+    if diff < 0 then diff = 0 end
+    if diff < 60 then return diff .. "s lalu"
+    elseif diff < 3600 then return math.floor(diff/60) .. "m lalu"
+    else return math.floor(diff/3600) .. "j lalu" end
+end
 
-ManualJoinBox.FocusLost:Connect(function(enterPressed)
-    if enterPressed then
-        ManualJoinBtn:Activate()
+local function stripTags(s)
+    if not s then return "" end
+    s = string.gsub(s, "<.->", "")
+    return s
+end
+
+local function isImageText(s)
+    if not s then return false end
+    return (string.find(s, "rbxassetid://") or string.find(s, "rbxthumb://") or string.find(s, "roblox.com/asset")) ~= nil
+end
+
+local function createServerItem(server, index)
+    local rawJobId = server.server
+    if not rawJobId then return end
+
+    -- Strip prefix "SecretChat_"
+    local jobId = string.gsub(rawJobId, "^SecretChat_", "")
+
+    local onlineCount = server.online_count or 0
+    local onlineNames = server.online_names or {}
+    local lastSender = server.last_sender or "?"
+    local lastChat = server.last_chat or ""
+    local lastTs = server.last_ts or 0
+
+    local age = os.time() - math.floor(lastTs)
+    local isStale = age > SERVER_TIMEOUT_SECONDS
+
+    local Item = Instance.new("TextButton")
+    Item.Size = UDim2.new(1, 0, 0, 58)
+    Item.BackgroundColor3 = isStale and Color3.fromRGB(35, 25, 25) or Color3.fromRGB(28, 28, 36)
+    Item.Text = ""
+    Item.AutoButtonColor = false
+    Item.LayoutOrder = index
+    Item.Parent = SrvScroller
+
+    local Ic = Instance.new("UICorner")
+    Ic.CornerRadius = UDim.new(0, 6)
+    Ic.Parent = Item
+
+    local IStroke = Instance.new("UIStroke")
+    IStroke.Thickness = 1
+    IStroke.Color = isStale and Color3.fromRGB(100, 50, 50) or CurrentThemeColor
+    IStroke.Transparency = 0.4
+    IStroke.Parent = Item
+
+    -- Line 1: Job ID + Online count
+    local JobLbl = Instance.new("TextLabel")
+    JobLbl.Size = UDim2.new(1, -100, 0, 16)
+    JobLbl.Position = UDim2.new(0, 8, 0, 4)
+    JobLbl.BackgroundTransparency = 1
+    JobLbl.Text = string.sub(jobId, 1, 18) .. "..."
+    JobLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    JobLbl.Font = Enum.Font.Code
+    JobLbl.TextSize = 11
+    JobLbl.TextXAlignment = Enum.TextXAlignment.Left
+    JobLbl.Parent = Item
+
+    local OnlineLbl = Instance.new("TextLabel")
+    OnlineLbl.Size = UDim2.new(0, 90, 0, 16)
+    OnlineLbl.Position = UDim2.new(1, -98, 0, 4)
+    OnlineLbl.BackgroundTransparency = 1
+    OnlineLbl.Text = "👥 " .. onlineCount .. " online"
+    OnlineLbl.TextColor3 = onlineCount > 0 and Color3.fromRGB(180, 220, 180) or Color3.fromRGB(150, 150, 160)
+    OnlineLbl.Font = Enum.Font.GothamBold
+    OnlineLbl.TextSize = 10
+    OnlineLbl.TextXAlignment = Enum.TextXAlignment.Right
+    OnlineLbl.Parent = Item
+
+    -- Line 2: Last sender + last chat preview
+    local PreviewLbl = Instance.new("TextLabel")
+    PreviewLbl.Size = UDim2.new(1, -16, 0, 14)
+    PreviewLbl.Position = UDim2.new(0, 8, 0, 22)
+    PreviewLbl.BackgroundTransparency = 1
+    local previewText
+    if isImageText(lastChat) then
+        previewText = lastSender .. ": [Sticker]"
+    else
+        previewText = lastSender .. ": " .. stripTags(lastChat)
     end
-end)
+    if #previewText > 55 then previewText = string.sub(previewText, 1, 52) .. "..." end
+    PreviewLbl.Text = previewText
+    PreviewLbl.TextColor3 = Color3.fromRGB(200, 200, 210)
+    PreviewLbl.Font = Enum.Font.Gotham
+    PreviewLbl.TextSize = 10
+    PreviewLbl.TextXAlignment = Enum.TextXAlignment.Left
+    PreviewLbl.Parent = Item
+
+    -- Line 3: Online names + time
+    local NamesLbl = Instance.new("TextLabel")
+    NamesLbl.Size = UDim2.new(1, -90, 0, 14)
+    NamesLbl.Position = UDim2.new(0, 8, 0, 38)
+    NamesLbl.BackgroundTransparency = 1
+    local namesStr = table.concat(onlineNames, ", ")
+    if #namesStr > 40 then namesStr = string.sub(namesStr, 1, 37) .. "..." end
+    NamesLbl.Text = namesStr ~= "" and ("👤 " .. namesStr) or "👤 (kosong)"
+    NamesLbl.TextColor3 = Color3.fromRGB(140, 180, 220)
+    NamesLbl.Font = Enum.Font.Gotham
+    NamesLbl.TextSize = 9
+    NamesLbl.TextXAlignment = Enum.TextXAlignment.Left
+    NamesLbl.Parent = Item
+
+    local TimeLbl = Instance.new("TextLabel")
+    TimeLbl.Size = UDim2.new(0, 80, 0, 14)
+    TimeLbl.Position = UDim2.new(1, -88, 0, 38)
+    TimeLbl.BackgroundTransparency = 1
+    TimeLbl.Text = formatTimestamp(lastTs) .. (isStale and " ⚠" or "")
+    TimeLbl.TextColor3 = isStale and Color3.fromRGB(255, 120, 120) or Color3.fromRGB(150, 150, 160)
+    TimeLbl.Font = Enum.Font.Gotham
+    TimeLbl.TextSize = 9
+    TimeLbl.TextXAlignment = Enum.TextXAlignment.Right
+    TimeLbl.Parent = Item
+
+    Item.Activated:Connect(function()
+        SrvStatus.Text = "⏳ Join server " .. string.sub(jobId, 1, 12) .. "..."
+        SrvStatus.TextColor3 = CurrentThemeColor
+        teleportToJob(jobId)
+    end)
+end
 
 local function loadServers()
     for _, child in ipairs(SrvScroller:GetChildren()) do
         if child:IsA("TextButton") then child:Destroy() end
     end
-    SrvStatus.Text = "⏳ Mengambil daftar server..."
+    SrvStatus.Text = "⏳ Mengambil daftar server dari logger..."
     SrvStatus.TextColor3 = Color3.fromRGB(200, 200, 200)
 
     task.spawn(function()
         local ok, result = pcall(function()
-            local url = "https://games.roblox.com/v1/games/" .. tostring(game.PlaceId) .. "/servers/Public?limit=100"
-            local res = request_func({ Url = url, Method = "GET" })
+            local res = request_func({ Url = VERCEL_API, Method = "GET" })
             if not res or res.StatusCode ~= 200 then
                 error("HTTP " .. tostring(res and res.StatusCode or "nil"))
             end
             return HttpService:JSONDecode(res.Body)
         end)
 
-        if not ok or not result or not result.data then
-            SrvStatus.Text = "❌ Gagal load server: " .. tostring(result)
+        if not ok or not result or not result.servers then
+            SrvStatus.Text = "❌ Gagal load: " .. tostring(result)
             SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
             return
         end
 
-        local servers = result.data
-        local count = 0
-        for _, srv in ipairs(servers) do
-            if srv.id and srv.id ~= game.JobId then
-                count = count + 1
-                local isFull = (srv.playing or 0) >= (srv.maxPlayers or 0)
-                local ping = srv.ping and math.floor(srv.ping) or 0
-
-                local Item = Instance.new("TextButton")
-                Item.Size = UDim2.new(1, 0, 0, 34)
-                Item.BackgroundColor3 = isFull and Color3.fromRGB(40, 20, 25) or Color3.fromRGB(28, 28, 36)
-                Item.Text = ""
-                Item.AutoButtonColor = false
-                Item.LayoutOrder = count
-                Item.Parent = SrvScroller
-
-                local Ic = Instance.new("UICorner")
-                Ic.CornerRadius = UDim.new(0, 6)
-                Ic.Parent = Item
-
-                local IStroke = Instance.new("UIStroke")
-                IStroke.Thickness = 1
-                IStroke.Color = isFull and Color3.fromRGB(120, 40, 50) or CurrentThemeColor
-                IStroke.Transparency = 0.4
-                IStroke.Parent = Item
-
-                local JobLbl = Instance.new("TextLabel")
-                JobLbl.Size = UDim2.new(0.55, 0, 1, 0)
-                JobLbl.Position = UDim2.new(0, 8, 0, 0)
-                JobLbl.BackgroundTransparency = 1
-                JobLbl.Text = string.sub(srv.id, 1, 13) .. "..."
-                JobLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-                JobLbl.Font = Enum.Font.Code
-                JobLbl.TextSize = 11
-                JobLbl.TextXAlignment = Enum.TextXAlignment.Left
-                JobLbl.Parent = Item
-
-                local InfoLbl = Instance.new("TextLabel")
-                InfoLbl.Size = UDim2.new(0.45, -8, 1, 0)
-                InfoLbl.Position = UDim2.new(0.55, 0, 0, 0)
-                InfoLbl.BackgroundTransparency = 1
-                InfoLbl.Text = (srv.playing or 0) .. "/" .. (srv.maxPlayers or 0) .. "  •  " .. ping .. "ms" .. (isFull and "  [FULL]" or "")
-                InfoLbl.TextColor3 = isFull and Color3.fromRGB(255, 120, 120) or Color3.fromRGB(180, 220, 180)
-                InfoLbl.Font = Enum.Font.Gotham
-                InfoLbl.TextSize = 10
-                InfoLbl.TextXAlignment = Enum.TextXAlignment.Right
-                InfoLbl.Parent = Item
-
-                Item.Activated:Connect(function()
-                    if isFull then
-                        SrvStatus.Text = "⚠️ Server penuh (" .. srv.playing .. "/" .. srv.maxPlayers .. "), teleport mungkin gagal"
-                        SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
-                    end
-                    teleportToJob(srv.id)
-                end)
+        -- Filter: buang server > 5 menit, dan buang server kita sendiri
+        local activeServers = {}
+        local now = os.time()
+        local selfName = "SecretChat_" .. game.JobId
+        for _, srv in ipairs(result.servers) do
+            local ts = math.floor(srv.last_ts or 0)
+            local age = now - ts
+            local isSelf = (srv.server == selfName)
+            if age <= SERVER_TIMEOUT_SECONDS and not isSelf then
+                table.insert(activeServers, srv)
             end
         end
 
+        -- Sort by last_ts terbaru
+        table.sort(activeServers, function(a, b)
+            return (a.last_ts or 0) > (b.last_ts or 0)
+        end)
+
+        for i, srv in ipairs(activeServers) do
+            createServerItem(srv, i)
+        end
+
         SrvScroller.CanvasSize = UDim2.new(0, 0, 0, SrvLayout.AbsoluteContentSize.Y + 12)
-        if count == 0 then
-            SrvStatus.Text = "Tidak ada server lain ditemukan (mungkin semua penuh / hanya server ini)"
+
+        if #activeServers == 0 then
+            SrvStatus.Text = "Tidak ada server aktif (semua >5 menit atau kosong)"
             SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
         else
-            SrvStatus.Text = "✅ " .. count .. " server ditemukan. Klik untuk join."
+            SrvStatus.Text = "✅ " .. #activeServers .. " server aktif. Auto-refresh 30s. Klik untuk join."
             SrvStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
         end
     end)
 end
+
+-- Auto-refresh tiap 30 detik (hanya saat tab SERVERS aktif)
+task.spawn(function()
+    while task.wait(SERVER_REFRESH_INTERVAL) do
+        if ServersContentFrame and ServersContentFrame.Parent and ServersContentFrame.Visible then
+            loadServers()
+        end
+    end
+end)
 
 RefreshBtn.Activated:Connect(loadServers)
 
@@ -1220,8 +1263,7 @@ local function createOverheadBubble(displayName, text)
     msgLbl.Size = UDim2.new(1, -10, 0, 24)
     msgLbl.Position = UDim2.new(0, 5, 0, 20)
     msgLbl.BackgroundTransparency = 1
-    msgLbl.Text = (string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset"))
-        and "[Sticker]" or text
+    msgLbl.Text = isImageText(text) and "[Sticker]" or text
     msgLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     msgLbl.Font = Enum.Font.Gotham
     msgLbl.TextSize = 10
@@ -1286,7 +1328,7 @@ local sendNotification = function(senderName, text, avatarId)
     NText.Position = UDim2.new(0, 65, 0, 28)
     NText.BackgroundTransparency = 1
     local preview = text or ""
-    if string.find(preview, "rbxassetid://") or string.find(preview, "rbxthumb://") or string.find(preview, "roblox.com/asset") then
+    if isImageText(preview) then
         preview = "Sent a sticker"
     else
         preview = "Message: " .. preview
@@ -1418,8 +1460,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         Label.Parent = MsgFrame
         Label.Text = '<font color="#FFFFFF"><b>' .. sender .. '</b></font>:'
 
-        local isImage = string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset")
-        if isImage then
+        if isImageText(text) then
             local Img = Instance.new("ImageLabel")
             Img.Size = UDim2.new(0, 110, 0, 110)
             Img.Position = UDim2.new(0, 0, 0, 20)
@@ -1528,6 +1569,11 @@ local function SwitchTab(tab)
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
     SettingsContentFrame.Visible = (tab == "Settings")
+
+    -- Auto-load server list saat pindah ke tab SERVERS
+    if tab == "Servers" then
+        loadServers()
+    end
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
