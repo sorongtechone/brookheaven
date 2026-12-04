@@ -1821,6 +1821,7 @@ end)
 -- ============================================
 local function hideActionMenu()
     ActionMenu.Visible = false
+    ActionMenu.Active = false   
     selectedMessage = nil
 end
 
@@ -1841,6 +1842,7 @@ local function showActionMenu(senderName, messageText, isImage)
     if y < 0 then y = 5 end
 
     ActionMenu.Position = UDim2.new(0, x, 0, y)
+    ActionMenu.Active = true 
     ActionMenu.Visible = true
 end
 
@@ -2010,13 +2012,16 @@ ReplyBtn.Activated:Connect(function()
     else
         replyText = stripTags(selectedMessage.text)
     end
-    -- Ambil 10 karakter pertama saja
     local preview10 = string.sub(replyText, 1, 10)
-    -- Format: (nama:10huruf)balasan:
+
+    hideActionMenu()
+
     TextBox.Text = "(" .. replyName .. ":" .. preview10 .. ")balasan:"
     TextBox.CursorPosition = #TextBox.Text + 1
-    TextBox:CaptureFocus()
-    hideActionMenu()
+
+    task.defer(function()
+        TextBox:CaptureFocus()
+    end)
 end)
 
 CopyBtn.Activated:Connect(function()
