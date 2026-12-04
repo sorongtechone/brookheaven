@@ -1,3 +1,22 @@
+--[[
+    RISER CHAT v8
+    By soq_lnx
+    Developed for Clara
+
+    CHANGELOG v8:
+    - Action Menu terpisah (ScreenGui terpisah) DIHAPUS
+    - Tombol Balas / Copy sekarang INLINE di bawah setiap pesan chat
+    - Klik pesan untuk toggle tampil/sembunyi tombol aksi
+    - Tidak perlu deteksi klik di luar, tidak perlu positioning manual
+    - Lebih stabil di mobile, lebih sedikit kode
+
+    CHANGELOG v7:
+    - Splash screen, tab Chat/Servers/Settings/About
+    - RGB nama & bio, RP name auto-set
+    - Server browser dengan Vercel API
+    - Reply/Copy action menu (dihapus di v8)
+]]
+
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -31,9 +50,6 @@ local uiToggled = true
 local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
-
--- Reply/Copy state
-local selectedMessage = nil
 
 -- Vercel API config
 local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
@@ -137,6 +153,43 @@ if not request_func then
 end
 
 -- ============================================
+-- CLIPBOARD HELPER (dipindah ke atas, dipakai oleh addMessageToUI)
+-- ============================================
+local function copyToClipboard(text)
+    local ok = pcall(function()
+        if setclipboard then
+            setclipboard(text)
+        elseif toclipboard then
+            toclipboard(text)
+        elseif set_clipboard then
+            set_clipboard(text)
+        else
+            error("Executor tidak mendukung clipboard")
+        end
+    end)
+    return ok
+end
+
+local function formatTimestamp(ts)
+    if not ts or ts == 0 then return "?" end
+    local diff = os.time() - math.floor(ts)
+    if diff < 0 then diff = 0 end
+    if diff < 60 then return diff .. "s lalu"
+    elseif diff < 3600 then return math.floor(diff/60) .. "m lalu"
+    else return math.floor(diff/3600) .. "j lalu" end
+end
+
+local function stripTags(s)
+    if not s then return "" end
+    return (string.gsub(s, "<.->", ""))
+end
+
+local function isImageText(s)
+    if not s then return false end
+    return (string.find(s, "rbxassetid://") or string.find(s, "rbxthumb://") or string.find(s, "roblox.com/asset")) ~= nil
+end
+
+-- ============================================
 -- SPLASH
 -- ============================================
 local SplashGui = Instance.new("ScreenGui")
@@ -194,7 +247,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v7"
+SplashSub.Text = "VERSION v8"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -259,6 +312,7 @@ SpStrokeInner.Parent = SplashOk
 -- ============================================
 if TargetGui:FindFirstChild("RiserChat") then TargetGui.RiserChat:Destroy() end
 if TargetGui:FindFirstChild("RiserChat_Notifs") then TargetGui.RiserChat_Notifs:Destroy() end
+-- Bersihkan sisa ActionMenu dari versi lama (jika ada)
 if TargetGui:FindFirstChild("RiserChat_ActionMenu") then TargetGui.RiserChat_ActionMenu:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -276,85 +330,6 @@ NotifGui.Parent = TargetGui
 NotifGui.ResetOnSpawn = false
 NotifGui.IgnoreGuiInset = true
 NotifGui.DisplayOrder = 60
-
--- ScreenGui TERPISAH untuk ActionMenu — DisplayOrder 100 = paling atas
-local ActionGui = Instance.new("ScreenGui")
-ActionGui.Name = "RiserChat_ActionMenu"
-ActionGui.Parent = TargetGui
-ActionGui.ResetOnSpawn = false
-ActionGui.IgnoreGuiInset = true
-ActionGui.DisplayOrder = 100
-ActionGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ActionGui.Enabled = true
-
--- ============================================
--- ACTION MENU (Reply / Copy) — di GUI terpisah
--- ============================================
-local ActionMenu = Instance.new("Frame")
-ActionMenu.Name = "ActionMenu"
-ActionMenu.Size = UDim2.new(0, 150, 0, 78)
-ActionMenu.BackgroundColor3 = DarkBG
-ActionMenu.BackgroundTransparency = 0
-ActionMenu.BorderSizePixel = 0
-ActionMenu.Visible = false
-ActionMenu.Active = true
-ActionMenu.ZIndex = 10
-ActionMenu.Parent = ActionGui
-
-local AMCorner = Instance.new("UICorner")
-AMCorner.CornerRadius = UDim.new(0, 8)
-AMCorner.Parent = ActionMenu
-
-local AMStroke = Instance.new("UIStroke")
-AMStroke.Thickness = 1.5
-AMStroke.Color = CurrentThemeColor
-AMStroke.Parent = ActionMenu
-
-local ReplyBtn = Instance.new("TextButton")
-ReplyBtn.Size = UDim2.new(1, 0, 0, 36)
-ReplyBtn.Position = UDim2.new(0, 0, 0, 3)
-ReplyBtn.BackgroundTransparency = 0.95
-ReplyBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-ReplyBtn.Text = "Reply  Balas"
-ReplyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ReplyBtn.Font = Enum.Font.GothamBold
-ReplyBtn.TextSize = 11
-ReplyBtn.TextXAlignment = Enum.TextXAlignment.Left
-ReplyBtn.ZIndex = 11
-ReplyBtn.Active = true
-ReplyBtn.AutoButtonColor = true
-ReplyBtn.Parent = ActionMenu
-
-local ReplyPadding = Instance.new("UIPadding")
-ReplyPadding.PaddingLeft = UDim.new(0, 12)
-ReplyPadding.Parent = ReplyBtn
-
-local CopyBtn = Instance.new("TextButton")
-CopyBtn.Size = UDim2.new(1, 0, 0, 36)
-CopyBtn.Position = UDim2.new(0, 0, 0, 39)
-CopyBtn.BackgroundTransparency = 0.95
-CopyBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-CopyBtn.Text = "Copy"
-CopyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-CopyBtn.Font = Enum.Font.GothamBold
-CopyBtn.TextSize = 11
-CopyBtn.TextXAlignment = Enum.TextXAlignment.Left
-CopyBtn.ZIndex = 11
-CopyBtn.Active = true
-CopyBtn.AutoButtonColor = true
-CopyBtn.Parent = ActionMenu
-
-local CopyPadding = Instance.new("UIPadding")
-CopyPadding.PaddingLeft = UDim.new(0, 12)
-CopyPadding.Parent = CopyBtn
-
-local AMDivider = Instance.new("Frame")
-AMDivider.Size = UDim2.new(1, -16, 0, 1)
-AMDivider.Position = UDim2.new(0, 8, 0, 38)
-AMDivider.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-AMDivider.BorderSizePixel = 0
-AMDivider.ZIndex = 11
-AMDivider.Parent = ActionMenu
 
 -- ============================================
 -- TOGGLE (ikon mata)
@@ -1091,29 +1066,7 @@ CB_AddFriend.Activated:Connect(function()
 end)
 
 -- ============================================
--- HELPER
--- ============================================
-local function formatTimestamp(ts)
-    if not ts or ts == 0 then return "?" end
-    local diff = os.time() - math.floor(ts)
-    if diff < 0 then diff = 0 end
-    if diff < 60 then return diff .. "s lalu"
-    elseif diff < 3600 then return math.floor(diff/60) .. "m lalu"
-    else return math.floor(diff/3600) .. "j lalu" end
-end
-
-local function stripTags(s)
-    if not s then return "" end
-    return (string.gsub(s, "<.->", ""))
-end
-
-local function isImageText(s)
-    if not s then return false end
-    return (string.find(s, "rbxassetid://") or string.find(s, "rbxthumb://") or string.find(s, "roblox.com/asset")) ~= nil
-end
-
--- ============================================
--- SERVER ITEM (TANPA BADGE PRIVAT/PUBLIK)
+-- SERVER ITEM
 -- ============================================
 local function createServerItem(server, index)
     local rawJobId = server.server
@@ -1224,7 +1177,7 @@ local function createServerItem(server, index)
 end
 
 -- ============================================
--- LOAD SERVERS (dengan timer loading)
+-- LOAD SERVERS
 -- ============================================
 local isFetching = false
 local refreshCooldownActive = false
@@ -1587,7 +1540,7 @@ FollowBtn.Activated:Connect(function()
 end)
 
 local TutorialBox = Instance.new("Frame")
-TutorialBox.Size = UDim2.new(1, -60, 0, 240)
+TutorialBox.Size = UDim2.new(1, -60, 0, 250)
 TutorialBox.Position = UDim2.new(0, 30, 0, 170)
 TutorialBox.BackgroundColor3 = SecondaryBG
 TutorialBox.BorderSizePixel = 0
@@ -1614,14 +1567,15 @@ TutorialTitle.TextXAlignment = Enum.TextXAlignment.Left
 TutorialTitle.Parent = TutorialBox
 
 local TutorialText = Instance.new("TextLabel")
-TutorialText.Size = UDim2.new(1, -20, 0, 200)
+TutorialText.Size = UDim2.new(1, -20, 0, 210)
 TutorialText.Position = UDim2.new(0, 15, 0, 36)
 TutorialText.BackgroundTransparency = 1
 TutorialText.Text = "CHAT\n"
     .. "• Ketik pesan di kolom bawah, tekan ↑ untuk kirim.\n"
-    .. "• Klik pesan orang -> menu Balas / Copy.\n"
+    .. "• Klik pesan orang -> tombol Balas / Copy muncul di bawahnya.\n"
     .. "• Balas = isi otomatis nama + 10 huruf chat.\n"
     .. "• Copy = salin isi chat (tanpa nama).\n"
+    .. "• Klik pesan lagi untuk sembunyikan tombol.\n"
     .. "• Folder = pilih stiker.\n\n"
     .. "SERVERS\n"
     .. "• Klik REFRESH, tunggu timer loading selesai.\n"
@@ -1636,7 +1590,7 @@ TutorialText.TextYAlignment = Enum.TextYAlignment.Top
 TutorialText.Parent = TutorialBox
 
 task.delay(0.2, function()
-    AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 440)
+    AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
 end)
 
 -- ============================================
@@ -1817,51 +1771,7 @@ UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 end)
 
 -- ============================================
--- ACTION MENU FUNCTIONS
--- ============================================
-local function hideActionMenu()
-    ActionMenu.Visible = false
-    ActionMenu.Active = false   
-    selectedMessage = nil
-end
-
-local function showActionMenu(senderName, messageText, isImage)
-    selectedMessage = { name = senderName, text = messageText, isImage = isImage }
-
-    local mousePos = UserInputService:GetMouseLocation()
-    local vp = getViewport()
-    local menuW = 150
-    local menuH = 78
-
-    local x = mousePos.X
-    local y = mousePos.Y
-
-    if x + menuW > vp.X then x = vp.X - menuW - 5 end
-    if y + menuH > vp.Y then y = y - menuH - 5 end
-    if x < 0 then x = 5 end
-    if y < 0 then y = 5 end
-
-    ActionMenu.Position = UDim2.new(0, x, 0, y)
-    ActionMenu.Active = true 
-    ActionMenu.Visible = true
-end
-
--- Close menu saat klik di luar
-UserInputService.InputBegan:Connect(function(input, gp)
-    if gp then return end
-    if not ActionMenu.Visible then return end
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        local mx, my = input.Position.X, input.Position.Y
-        local absPos = ActionMenu.AbsolutePosition
-        local absSize = ActionMenu.AbsoluteSize
-        if not (mx >= absPos.X and mx <= absPos.X + absSize.X and my >= absPos.Y and my <= absPos.Y + absSize.Y) then
-            hideActionMenu()
-        end
-    end
-end)
-
--- ============================================
--- MESSAGE UI
+-- MESSAGE UI (dengan inline action buttons)
 -- ============================================
 local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
     sender = (sender and sender ~= "") and sender or "User"
@@ -1923,7 +1833,15 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         MsgFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         MsgFrame.Active = true
 
+        -- Layout vertikal untuk konten pesan + baris tombol aksi
+        local MsgLayout = Instance.new("UIListLayout")
+        MsgLayout.SortOrder = Enum.SortOrder.LayoutOrder
+        MsgLayout.Padding = UDim.new(0, 0)
+        MsgLayout.Parent = MsgFrame
+
+        -- Baris 1: nama pengirim
         local Label = Instance.new("TextLabel")
+        Label.LayoutOrder = 1
         Label.Size = UDim2.new(1, 0, 0, 16)
         Label.BackgroundTransparency = 1
         Label.TextSize = 13
@@ -1934,16 +1852,11 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         Label.Parent = MsgFrame
         Label.Text = '<font color="#FFFFFF"><b>' .. sender .. '</b></font>:'
 
-        MsgFrame.InputBegan:Connect(function(input)
-            if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                showActionMenu(sender, text, isImageText(text))
-            end
-        end)
-
+        -- Baris 2: isi pesan (teks atau gambar)
         if isImageText(text) then
             local Img = Instance.new("ImageLabel")
+            Img.LayoutOrder = 2
             Img.Size = UDim2.new(0, 110, 0, 110)
-            Img.Position = UDim2.new(0, 0, 0, 20)
             Img.BackgroundColor3 = SecondaryBG
             Img.Image = text
             Img.ScaleType = Enum.ScaleType.Fit
@@ -1951,20 +1864,10 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             local IC = Instance.new("UICorner")
             IC.CornerRadius = UDim.new(0, 8)
             IC.Parent = Img
-            local Sp = Instance.new("Frame")
-            Sp.Size = UDim2.new(1, 0, 0, 135)
-            Sp.BackgroundTransparency = 1
-            Sp.Parent = MsgFrame
-
-            Img.InputBegan:Connect(function(input)
-                if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-                    showActionMenu(sender, text, true)
-                end
-            end)
         else
             local TB = Instance.new("TextLabel")
+            TB.LayoutOrder = 2
             TB.Size = UDim2.new(1, 0, 0, 0)
-            TB.Position = UDim2.new(0, 0, 0, 20)
             TB.AutomaticSize = Enum.AutomaticSize.Y
             TB.BackgroundTransparency = 1
             TB.TextSize = 13
@@ -1974,72 +1877,82 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             TB.TextWrapped = true
             TB.Text = text
             TB.Parent = MsgFrame
-            local Sp = Instance.new("Frame")
-            Sp.Size = UDim2.new(1, 0, 0, 22)
-            Sp.AutomaticSize = Enum.AutomaticSize.Y
-            Sp.BackgroundTransparency = 1
-            Sp.Parent = MsgFrame
         end
+
+        -- Baris 3: container tombol aksi (hidden default)
+        local ActionRow = Instance.new("Frame")
+        ActionRow.Name = "ActionRow"
+        ActionRow.LayoutOrder = 3
+        ActionRow.Size = UDim2.new(1, 0, 0, 0)
+        ActionRow.BackgroundTransparency = 1
+        ActionRow.Visible = false
+        ActionRow.ZIndex = 3
+        ActionRow.Parent = MsgFrame
+
+        local ReplyInline = Instance.new("TextButton")
+        ReplyInline.Size = UDim2.new(0, 60, 1, 0)
+        ReplyInline.BackgroundColor3 = SecondaryBG
+        ReplyInline.Text = "Balas"
+        ReplyInline.TextColor3 = CurrentThemeColor
+        ReplyInline.Font = Enum.Font.GothamBold
+        ReplyInline.TextSize = 10
+        ReplyInline.ZIndex = 3
+        ReplyInline.Parent = ActionRow
+        local RIC = Instance.new("UICorner")
+        RIC.CornerRadius = UDim.new(0, 5)
+        RIC.Parent = ReplyInline
+
+        local CopyInline = Instance.new("TextButton")
+        CopyInline.Size = UDim2.new(0, 60, 1, 0)
+        CopyInline.Position = UDim2.new(0, 66, 0, 0)
+        CopyInline.BackgroundColor3 = SecondaryBG
+        CopyInline.Text = "Copy"
+        CopyInline.TextColor3 = Color3.fromRGB(200, 200, 210)
+        CopyInline.Font = Enum.Font.GothamBold
+        CopyInline.TextSize = 10
+        CopyInline.ZIndex = 3
+        CopyInline.Parent = ActionRow
+        local CIC = Instance.new("UICorner")
+        CIC.CornerRadius = UDim.new(0, 5)
+        CIC.Parent = CopyInline
+
+        -- Toggle tombol saat pesan di-klik
+        MsgFrame.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.MouseButton1
+               or input.UserInputType == Enum.UserInputType.Touch then
+                local willShow = not ActionRow.Visible
+                ActionRow.Visible = willShow
+                ActionRow.Size = willShow and UDim2.new(1, 0, 0, 22) or UDim2.new(1, 0, 0, 0)
+            end
+        end)
+
+        -- Handler Balas
+        ReplyInline.Activated:Connect(function()
+            local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
+            local preview10 = string.sub(replyText, 1, 10)
+            TextBox.Text = "(" .. sender .. ":" .. preview10 .. ")balasan:"
+            TextBox.CursorPosition = #TextBox.Text + 1
+            task.defer(function() TextBox:CaptureFocus() end)
+            ActionRow.Visible = false
+            ActionRow.Size = UDim2.new(1, 0, 0, 0)
+        end)
+
+        -- Handler Copy
+        CopyInline.Activated:Connect(function()
+            local copyText = isImageText(text) and text or stripTags(text)
+            local ok = copyToClipboard(copyText)
+            ActionRow.Visible = false
+            ActionRow.Size = UDim2.new(1, 0, 0, 0)
+            if ok then
+                addMessageToUI(nil, "Teks berhasil di-copy ke clipboard!", nil, true, false)
+            else
+                addMessageToUI(nil, "Gagal copy (executor tidak support clipboard)", nil, true, false)
+            end
+        end)
     end
 
     task.defer(function() updateChatScroll(true) end)
 end
-
--- ============================================
--- REPLY & COPY HANDLERS
--- ============================================
-local function copyToClipboard(text)
-    local ok = pcall(function()
-        if setclipboard then
-            setclipboard(text)
-        elseif toclipboard then
-            toclipboard(text)
-        elseif set_clipboard then
-            set_clipboard(text)
-        else
-            error("Executor tidak mendukung clipboard")
-        end
-    end)
-    return ok
-end
-
-ReplyBtn.Activated:Connect(function()
-    if not selectedMessage then return end
-    local replyName = selectedMessage.name
-    local replyText
-    if selectedMessage.isImage then
-        replyText = "[Sticker]"
-    else
-        replyText = stripTags(selectedMessage.text)
-    end
-    local preview10 = string.sub(replyText, 1, 10)
-
-    hideActionMenu()
-
-    TextBox.Text = "(" .. replyName .. ":" .. preview10 .. ")balasan:"
-    TextBox.CursorPosition = #TextBox.Text + 1
-
-    task.defer(function()
-        TextBox:CaptureFocus()
-    end)
-end)
-
-CopyBtn.Activated:Connect(function()
-    if not selectedMessage then return end
-    local copyText
-    if selectedMessage.isImage then
-        copyText = selectedMessage.text
-    else
-        copyText = stripTags(selectedMessage.text)
-    end
-    local success = copyToClipboard(copyText)
-    hideActionMenu()
-    if success then
-        addMessageToUI(nil, "Teks berhasil di-copy ke clipboard!", nil, true, false)
-    else
-        addMessageToUI(nil, "Gagal copy (executor tidak support clipboard)", nil, true, false)
-    end
-end)
 
 -- ============================================
 -- SEND MESSAGE
