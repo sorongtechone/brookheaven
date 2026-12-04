@@ -1,17 +1,24 @@
 --[[
-    RISER CHAT — SPOOF BY NAME
-    Modified Version v1
+    RISER CHAT — v7
     By soq_lnx
 
     - Splash: "RISER CHAT" (kotak tengah, double border)
-    - Tab: CHAT + SETTINGS
-    - Selector: nama pemain di server (auto-refresh join/leave)
-    - Kirim chat: Sender = nama yang dipilih → Firebase
-    - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
+    - Tab: CHAT + SERVERS + SETTINGS + ABOUT
+    - Server list: fetch dari Vercel API — MANUAL via tombol REFRESH
+      → gak ada auto-refresh
+      → countdown display "REFRESH (30s)" setelah klik, tombol disable sampai 0
+      → dedup by server key (fix duplikat)
+      → filter timeout 5 menit, sort by last_ts
+    - Klik server = dialog konfirmasi dulu sebelum teleport
+    - Chat: kirim pakai nama sendiri (NO SPOOF)
+    - Penerima: overhead bubble nempel ke kepala sendiri
     - Notif popup + auto-scroll
     - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
     - Toggle RGB nama & bio (di Settings) + auto nyala di awal
     - Auto set RP Name saat script jalan
+    - Tab ABOUT: developer soq_lnx + tombol Follow (Roblox API) + thanks to Clara my love
+    - Tab ABOUT: TUTORIAL cara pakai fitur SERVERS
+    - Tombol ADD FRIEND di dialog konfirmasi server
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -21,6 +28,7 @@ local UserInputService = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TeleportService = game:GetService("TeleportService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -47,8 +55,16 @@ local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
 
--- Ukuran tetap (satu ukuran saja)
+-- Vercel API config
+local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
+local SERVER_COOLDOWN = 30
+local SERVER_TIMEOUT_SECONDS = 5 * 60
+
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
+
+-- Developer info
+local DEV_USERNAME = "soq_lnx"
+local DEV_USERID = 11842683015
 
 -- ============================================
 -- RGB + RP NAME STATE
@@ -80,7 +96,6 @@ local function findRemote(name)
     return nil
 end
 
--- Cari nama yang benar dulu, baru fallback
 ColorRemote = findRemote("1RPNam1eColo1r") or findRemote("ColorRemote")
 NameRemote  = findRemote("1RPNam1eTex1t")  or findRemote("NameRemote")
 
@@ -110,30 +125,10 @@ local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
 
 -- ============================================
--- SPOOF STATE (by NAME)
+-- CHAT IDENTITY (fixed — no spoof)
 -- ============================================
 local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
-local SpoofUserId = LocalPlayer.UserId
-
-local Registry = {}
-
-local function refreshPlayerRegistry()
-    Registry = {}
-    table.insert(Registry, {
-        Name = LocalPlayer.DisplayName or LocalPlayer.Name,
-        Id = LocalPlayer.UserId,
-    })
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            table.insert(Registry, {
-                Name = plr.DisplayName or plr.Name,
-                Id = plr.UserId,
-            })
-        end
-    end
-end
-
-refreshPlayerRegistry()
+local ChatAvatarId = LocalPlayer.UserId
 
 -- ============================================
 -- HTTP WRAPPER
@@ -219,7 +214,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "MODIFIED VERSION v1"
+SplashSub.Text = "VERSION v7"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -374,7 +369,7 @@ local function clampFrameToScreen(frame)
     end
 end
 
--- Drag logic (clamp saat drag)
+-- Drag logic
 local dragging, dragInput, dragStart, startPos
 MainFrame.InputBegan:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
@@ -433,7 +428,6 @@ UserInputService.InputBegan:Connect(function(i, gp)
     if not gp and i.KeyCode == Enum.KeyCode.X then toggleMenu() end
 end)
 
--- Re-center kalau viewport berubah
 if workspace.CurrentCamera then
     workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
         if MainFrame and MainFrame.Parent and IsFullyLoaded then
@@ -455,7 +449,7 @@ Header.ZIndex = 3
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0.4, 0, 1, 0)
+Title.Size = UDim2.new(0.25, 0, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
 Title.Text = "RISER CHAT"
@@ -467,8 +461,8 @@ Title.ZIndex = 3
 Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(0, 200, 0, 30)
-TabContainer.Position = UDim2.new(1, -210, 0, 7)
+TabContainer.Size = UDim2.new(0, 300, 0, 30)
+TabContainer.Position = UDim2.new(1, -310, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
 TabContainer.ZIndex = 3
 TabContainer.Parent = Header
@@ -478,7 +472,7 @@ TCInfo.CornerRadius = UDim.new(0, 8)
 TCInfo.Parent = TabContainer
 
 local ChatTabBtn = Instance.new("TextButton")
-ChatTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
+ChatTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
 ChatTabBtn.BackgroundTransparency = 1
 ChatTabBtn.Text = "CHAT"
 ChatTabBtn.TextColor3 = CurrentThemeColor
@@ -487,9 +481,20 @@ ChatTabBtn.TextSize = 10
 ChatTabBtn.ZIndex = 50
 ChatTabBtn.Parent = TabContainer
 
+local ServersTabBtn = Instance.new("TextButton")
+ServersTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+ServersTabBtn.Position = UDim2.new(1/4, 0, 0, 0)
+ServersTabBtn.BackgroundTransparency = 1
+ServersTabBtn.Text = "SERVERS"
+ServersTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+ServersTabBtn.Font = Enum.Font.GothamBold
+ServersTabBtn.TextSize = 10
+ServersTabBtn.ZIndex = 50
+ServersTabBtn.Parent = TabContainer
+
 local SettingsTabBtn = Instance.new("TextButton")
-SettingsTabBtn.Size = UDim2.new(0.5, 0, 1, 0)
-SettingsTabBtn.Position = UDim2.new(0.5, 0, 0, 0)
+SettingsTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+SettingsTabBtn.Position = UDim2.new(2/4, 0, 0, 0)
 SettingsTabBtn.BackgroundTransparency = 1
 SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -497,6 +502,17 @@ SettingsTabBtn.Font = Enum.Font.GothamBold
 SettingsTabBtn.TextSize = 10
 SettingsTabBtn.ZIndex = 50
 SettingsTabBtn.Parent = TabContainer
+
+local AboutTabBtn = Instance.new("TextButton")
+AboutTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+AboutTabBtn.Position = UDim2.new(3/4, 0, 0, 0)
+AboutTabBtn.BackgroundTransparency = 1
+AboutTabBtn.Text = "ABOUT"
+AboutTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+AboutTabBtn.Font = Enum.Font.GothamBold
+AboutTabBtn.TextSize = 10
+AboutTabBtn.ZIndex = 50
+AboutTabBtn.Parent = TabContainer
 
 -- ============================================
 -- CHAT TAB
@@ -681,6 +697,583 @@ ImageMenuBtn.Activated:Connect(function()
 end)
 
 -- ============================================
+-- SERVERS TAB
+-- ============================================
+local ServersContentFrame = Instance.new("Frame", MainFrame)
+ServersContentFrame.Size = UDim2.new(1, 0, 1, -45)
+ServersContentFrame.Position = UDim2.new(0, 0, 0, 45)
+ServersContentFrame.BackgroundTransparency = 1
+ServersContentFrame.Visible = false
+
+local SrvHeader = Instance.new("TextLabel")
+SrvHeader.Size = UDim2.new(1, -160, 0, 22)
+SrvHeader.Position = UDim2.new(0, 15, 0, 8)
+SrvHeader.BackgroundTransparency = 1
+SrvHeader.Text = "ACTIVE SERVERS — klik REFRESH untuk load"
+SrvHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
+SrvHeader.Font = Enum.Font.GothamBold
+SrvHeader.TextSize = 11
+SrvHeader.TextXAlignment = Enum.TextXAlignment.Left
+SrvHeader.Parent = ServersContentFrame
+
+local RefreshBtn = Instance.new("TextButton")
+RefreshBtn.Size = UDim2.new(0, 130, 0, 22)
+RefreshBtn.Position = UDim2.new(1, -145, 0, 8)
+RefreshBtn.BackgroundColor3 = SecondaryBG
+RefreshBtn.Text = "REFRESH"
+RefreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+RefreshBtn.Font = Enum.Font.GothamBold
+RefreshBtn.TextSize = 10
+RefreshBtn.Parent = ServersContentFrame
+
+local RfCorner = Instance.new("UICorner")
+RfCorner.CornerRadius = UDim.new(0, 6)
+RfCorner.Parent = RefreshBtn
+
+local RfStroke = Instance.new("UIStroke")
+RfStroke.Thickness = 1
+RfStroke.Color = CurrentThemeColor
+RfStroke.Transparency = 0.4
+RfStroke.Parent = RefreshBtn
+
+local SrvScroller = Instance.new("ScrollingFrame")
+SrvScroller.Size = UDim2.new(1, -30, 1, -75)
+SrvScroller.Position = UDim2.new(0, 15, 0, 38)
+SrvScroller.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+SrvScroller.BorderSizePixel = 0
+SrvScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
+SrvScroller.ScrollBarThickness = 3
+SrvScroller.Parent = ServersContentFrame
+
+local SrvScrollerCorner = Instance.new("UICorner")
+SrvScrollerCorner.CornerRadius = UDim.new(0, 8)
+SrvScrollerCorner.Parent = SrvScroller
+
+local SrvStroke = Instance.new("UIStroke")
+SrvStroke.Thickness = 1.5
+SrvStroke.Color = CurrentThemeColor
+SrvStroke.Parent = SrvScroller
+
+local SrvLayout = Instance.new("UIListLayout")
+SrvLayout.SortOrder = Enum.SortOrder.LayoutOrder
+SrvLayout.Padding = UDim.new(0, 4)
+SrvLayout.Parent = SrvScroller
+
+local SrvPadding = Instance.new("UIPadding")
+SrvPadding.PaddingTop = UDim.new(0, 6)
+SrvPadding.PaddingBottom = UDim.new(0, 6)
+SrvPadding.PaddingLeft = UDim.new(0, 6)
+SrvPadding.PaddingRight = UDim.new(0, 6)
+SrvPadding.Parent = SrvScroller
+
+local SrvStatus = Instance.new("TextLabel")
+SrvStatus.Size = UDim2.new(1, -30, 0, 16)
+SrvStatus.Position = UDim2.new(0, 15, 1, -20)
+SrvStatus.BackgroundTransparency = 1
+SrvStatus.Text = "Klik REFRESH untuk load daftar server"
+SrvStatus.TextColor3 = Color3.fromRGB(150, 150, 160)
+SrvStatus.Font = Enum.Font.Gotham
+SrvStatus.TextSize = 10
+SrvStatus.TextXAlignment = Enum.TextXAlignment.Left
+SrvStatus.Parent = ServersContentFrame
+
+-- ============================================
+-- CONFIRM JOIN DIALOG
+-- ============================================
+local ConfirmOverlay = Instance.new("Frame")
+ConfirmOverlay.Size = UDim2.new(1, 0, 1, 0)
+ConfirmOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+ConfirmOverlay.BackgroundTransparency = 0.5
+ConfirmOverlay.BorderSizePixel = 0
+ConfirmOverlay.Visible = false
+ConfirmOverlay.ZIndex = 200
+ConfirmOverlay.Parent = MainFrame
+
+local ConfirmBox = Instance.new("Frame")
+ConfirmBox.Size = UDim2.new(0, 340, 0, 160)
+ConfirmBox.Position = UDim2.new(0.5, -170, 0.5, -80)
+ConfirmBox.BackgroundColor3 = DarkBG
+ConfirmBox.BorderSizePixel = 0
+ConfirmBox.ZIndex = 201
+ConfirmBox.Parent = ConfirmOverlay
+
+local CB_Corner = Instance.new("UICorner")
+CB_Corner.CornerRadius = UDim.new(0, 12)
+CB_Corner.Parent = ConfirmBox
+
+local CB_Stroke = Instance.new("UIStroke")
+CB_Stroke.Thickness = 2
+CB_Stroke.Color = CurrentThemeColor
+CB_Stroke.Parent = ConfirmBox
+
+local CB_Title = Instance.new("TextLabel")
+CB_Title.Size = UDim2.new(1, -30, 0, 22)
+CB_Title.Position = UDim2.new(0, 15, 0, 15)
+CB_Title.BackgroundTransparency = 1
+CB_Title.Text = "KONFIRMASI JOIN SERVER"
+CB_Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+CB_Title.Font = Enum.Font.GothamBold
+CB_Title.TextSize = 13
+CB_Title.TextXAlignment = Enum.TextXAlignment.Left
+CB_Title.ZIndex = 202
+CB_Title.Parent = ConfirmBox
+
+local CB_JobId = Instance.new("TextLabel")
+CB_JobId.Size = UDim2.new(1, -30, 0, 16)
+CB_JobId.Position = UDim2.new(0, 15, 0, 40)
+CB_JobId.BackgroundTransparency = 1
+CB_JobId.Text = "Job ID: ..."
+CB_JobId.TextColor3 = CurrentThemeColor
+CB_JobId.Font = Enum.Font.Code
+CB_JobId.TextSize = 10
+CB_JobId.TextXAlignment = Enum.TextXAlignment.Left
+CB_JobId.ZIndex = 202
+CB_JobId.Parent = ConfirmBox
+
+local CB_Info = Instance.new("TextLabel")
+CB_Info.Size = UDim2.new(1, -30, 0, 16)
+CB_Info.Position = UDim2.new(0, 15, 0, 58)
+CB_Info.BackgroundTransparency = 1
+CB_Info.Text = ""
+CB_Info.TextColor3 = Color3.fromRGB(200, 200, 210)
+CB_Info.Font = Enum.Font.Gotham
+CB_Info.TextSize = 10
+CB_Info.TextWrapped = true
+CB_Info.TextXAlignment = Enum.TextXAlignment.Left
+CB_Info.ZIndex = 202
+CB_Info.Parent = ConfirmBox
+
+-- Info tambahan: daftar online + tombol Add Friend
+local CB_OnlineList = Instance.new("TextLabel")
+CB_OnlineList.Size = UDim2.new(1, -30, 0, 16)
+CB_OnlineList.Position = UDim2.new(0, 15, 0, 76)
+CB_OnlineList.BackgroundTransparency = 1
+CB_OnlineList.Text = ""
+CB_OnlineList.TextColor3 = Color3.fromRGB(140, 180, 220)
+CB_OnlineList.Font = Enum.Font.Gotham
+CB_OnlineList.TextSize = 9
+CB_OnlineList.TextWrapped = true
+CB_OnlineList.TextXAlignment = Enum.TextXAlignment.Left
+CB_OnlineList.ZIndex = 202
+CB_OnlineList.Parent = ConfirmBox
+
+-- Tombol Add Friend (ditambahkan di dialog konfirmasi)
+local CB_AddFriend = Instance.new("TextButton")
+CB_AddFriend.Size = UDim2.new(0, 140, 0, 28)
+CB_AddFriend.Position = UDim2.new(0, 15, 1, -78)
+CB_AddFriend.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
+CB_AddFriend.Text = "➕ ADD FRIEND"
+CB_AddFriend.TextColor3 = Color3.fromRGB(255, 255, 255)
+CB_AddFriend.Font = Enum.Font.GothamBold
+CB_AddFriend.TextSize = 10
+CB_AddFriend.ZIndex = 202
+CB_AddFriend.Parent = ConfirmBox
+CB_AddFriend.Visible = false
+
+local CBF_Corner = Instance.new("UICorner")
+CBF_Corner.CornerRadius = UDim.new(0, 6)
+CBF_Corner.Parent = CB_AddFriend
+
+local CBF_Stroke = Instance.new("UIStroke")
+CBF_Stroke.Thickness = 1
+CBF_Stroke.Color = Color3.fromRGB(100, 220, 140)
+CBF_Stroke.Parent = CB_AddFriend
+
+local CB_Yes = Instance.new("TextButton")
+CB_Yes.Size = UDim2.new(0, 140, 0, 32)
+CB_Yes.Position = UDim2.new(0, 15, 1, -47)
+CB_Yes.BackgroundColor3 = CurrentThemeColor
+CB_Yes.Text = "JOIN SEKARANG"
+CB_Yes.TextColor3 = Color3.fromRGB(255, 255, 255)
+CB_Yes.Font = Enum.Font.GothamBold
+CB_Yes.TextSize = 11
+CB_Yes.ZIndex = 202
+CB_Yes.Parent = ConfirmBox
+
+local CBY_Corner = Instance.new("UICorner")
+CBY_Corner.CornerRadius = UDim.new(0, 8)
+CBY_Corner.Parent = CB_Yes
+
+local CB_No = Instance.new("TextButton")
+CB_No.Size = UDim2.new(0, 140, 0, 32)
+CB_No.Position = UDim2.new(1, -155, 1, -47)
+CB_No.BackgroundColor3 = SecondaryBG
+CB_No.Text = "BATAL"
+CB_No.TextColor3 = Color3.fromRGB(255, 255, 255)
+CB_No.Font = Enum.Font.GothamBold
+CB_No.TextSize = 11
+CB_No.ZIndex = 202
+CB_No.Parent = ConfirmBox
+
+local CBN_Corner = Instance.new("UICorner")
+CBN_Corner.CornerRadius = UDim.new(0, 8)
+CBN_Corner.Parent = CB_No
+
+local CBN_Stroke = Instance.new("UIStroke")
+CBN_Stroke.Thickness = 1
+CBN_Stroke.Color = Color3.fromRGB(80, 80, 90)
+CBN_Stroke.Parent = CB_No
+
+local pendingJoinJobId = nil
+local pendingAddFriendIds = {} -- userId dari user di server tersebut
+
+local function showConfirmDialog(jobId, infoText, onlineNames, onlineIds)
+    pendingJoinJobId = jobId
+    pendingAddFriendIds = onlineIds or {}
+    CB_JobId.Text = "Job ID: " .. string.sub(jobId, 1, 20) .. "..."
+    CB_Info.Text = infoText or ""
+    -- Tampilkan daftar user online
+    local namesStr = table.concat(onlineNames or {}, ", ")
+    if #namesStr > 60 then namesStr = string.sub(namesStr, 1, 57) .. "..." end
+    if namesStr == "" then namesStr = "(tidak ada user Riser di server ini)" end
+    CB_OnlineList.Text = "👤 " .. namesStr
+    -- Tampilkan tombol Add Friend hanya jika ada user online
+    CB_AddFriend.Visible = (#pendingAddFriendIds > 0)
+    -- Reset ukuran dan posisi dialog
+    ConfirmBox.Size = UDim2.new(0, 300, 0, 170)
+    ConfirmBox.Position = UDim2.new(0.5, -150, 0.5, -85)
+    -- Atur ulang posisi tombol karena ukuran berubah
+    CB_Yes.Position = UDim2.new(0, 15, 1, -47)
+    CB_No.Position = UDim2.new(1, -155, 1, -47)
+    CB_AddFriend.Position = UDim2.new(0, 15, 1, -85)
+    ConfirmOverlay.Visible = true
+    ConfirmOverlay.BackgroundTransparency = 1
+    TweenService:Create(ConfirmOverlay, TweenInfo.new(0.2), { BackgroundTransparency = 0.5 }):Play()
+    TweenService:Create(ConfirmBox, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+        Size = UDim2.new(0, 340, 0, 200),
+        Position = UDim2.new(0.5, -170, 0.5, -100)
+    }):Play()
+    -- Sesuaikan posisi tombol setelah animasi ukuran
+    task.delay(0.26, function()
+        CB_Yes.Position = UDim2.new(0, 15, 1, -47)
+        CB_No.Position = UDim2.new(1, -155, 1, -47)
+        if CB_AddFriend.Visible then
+            CB_AddFriend.Position = UDim2.new(0, 15, 1, -85)
+        end
+    end)
+end
+
+local function hideConfirmDialog()
+    TweenService:Create(ConfirmOverlay, TweenInfo.new(0.2), { BackgroundTransparency = 1 }):Play()
+    TweenService:Create(ConfirmBox, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+        Size = UDim2.new(0, 300, 0, 170),
+        Position = UDim2.new(0.5, -150, 0.5, -85)
+    }):Play()
+    task.delay(0.22, function()
+        ConfirmOverlay.Visible = false
+        pendingJoinJobId = nil
+        pendingAddFriendIds = {}
+        CB_AddFriend.Visible = false
+    end)
+end
+
+CB_No.Activated:Connect(hideConfirmDialog)
+
+CB_Yes.Activated:Connect(function()
+    local jid = pendingJoinJobId
+    hideConfirmDialog()
+    if not jid then return end
+    SrvStatus.Text = "⏳ Teleport ke " .. string.sub(jid, 1, 8) .. "..."
+    SrvStatus.TextColor3 = CurrentThemeColor
+    task.spawn(function()
+        local ok, err = pcall(function()
+            TeleportService:TeleportToPlaceInstance(game.PlaceId, jid, LocalPlayer)
+        end)
+        if not ok then
+            SrvStatus.Text = "❌ Teleport gagal: " .. tostring(err)
+            SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
+        end
+    end)
+end)
+
+-- Logika Add Friend (klik tombol)
+CB_AddFriend.Activated:Connect(function()
+    local ids = pendingAddFriendIds
+    if #ids == 0 then return end
+    CB_AddFriend.Text = "..."
+    CB_AddFriend.BackgroundColor3 = Color3.fromRGB(80, 80, 90)
+    task.spawn(function()
+        local successCount = 0
+        for _, id in ipairs(ids) do
+            local ok = pcall(function()
+                local res = request_func({
+                    Url = "https://friends.roblox.com/v1/users/" .. tostring(id) .. "/follow",
+                    Method = "POST",
+                    Headers = { ["Content-Type"] = "application/json", ["Accept"] = "application/json" },
+                    Body = "{}",
+                })
+                if res and (res.StatusCode == 200 or res.StatusCode == 204) then
+                    successCount = successCount + 1
+                end
+            end)
+        end
+        if successCount > 0 then
+            CB_AddFriend.Text = "✓ Terkirim (" .. successCount .. ")"
+            CB_AddFriend.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
+        else
+            CB_AddFriend.Text = "❌ Gagal"
+            CB_AddFriend.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
+        end
+        task.delay(2, function()
+            if CB_AddFriend and CB_AddFriend.Parent then
+                CB_AddFriend.Text = "➕ ADD FRIEND"
+                CB_AddFriend.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
+            end
+        end)
+    end)
+end)
+
+-- ============================================
+-- HELPER
+-- ============================================
+local function formatTimestamp(ts)
+    if not ts or ts == 0 then return "?" end
+    local diff = os.time() - math.floor(ts)
+    if diff < 0 then diff = 0 end
+    if diff < 60 then return diff .. "s lalu"
+    elseif diff < 3600 then return math.floor(diff/60) .. "m lalu"
+    else return math.floor(diff/3600) .. "j lalu" end
+end
+
+local function stripTags(s)
+    if not s then return "" end
+    return (string.gsub(s, "<.->", ""))
+end
+
+local function isImageText(s)
+    if not s then return false end
+    return (string.find(s, "rbxassetid://") or string.find(s, "rbxthumb://") or string.find(s, "roblox.com/asset")) ~= nil
+end
+
+local function createServerItem(server, index)
+    local rawJobId = server.server
+    if not rawJobId then return end
+
+    local jobId = string.gsub(rawJobId, "^SecretChat_", "")
+
+    local onlineCount = server.online_count or 0
+    local onlineNames = server.online_names or {}
+    -- Ambil daftar UserId (jika tersedia dari API)
+    local onlineIds = server.online_ids or {}
+
+    local lastSender = server.last_sender or "?"
+    local lastChat = server.last_chat or ""
+    local lastTs = server.last_ts or 0
+
+    local age = os.time() - math.floor(lastTs)
+    local isStale = age > SERVER_TIMEOUT_SECONDS
+
+    local Item = Instance.new("TextButton")
+    Item.Size = UDim2.new(1, 0, 0, 58)
+    Item.BackgroundColor3 = isStale and Color3.fromRGB(35, 25, 25) or Color3.fromRGB(28, 28, 36)
+    Item.Text = ""
+    Item.AutoButtonColor = false
+    Item.LayoutOrder = index
+    Item.Parent = SrvScroller
+
+    local Ic = Instance.new("UICorner")
+    Ic.CornerRadius = UDim.new(0, 6)
+    Ic.Parent = Item
+
+    local IStroke = Instance.new("UIStroke")
+    IStroke.Thickness = 1
+    IStroke.Color = isStale and Color3.fromRGB(100, 50, 50) or CurrentThemeColor
+    IStroke.Transparency = 0.4
+    IStroke.Parent = Item
+
+    local JobLbl = Instance.new("TextLabel")
+    JobLbl.Size = UDim2.new(1, -100, 0, 16)
+    JobLbl.Position = UDim2.new(0, 8, 0, 4)
+    JobLbl.BackgroundTransparency = 1
+    JobLbl.Text = string.sub(jobId, 1, 18) .. "..."
+    JobLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    JobLbl.Font = Enum.Font.Code
+    JobLbl.TextSize = 11
+    JobLbl.TextXAlignment = Enum.TextXAlignment.Left
+    JobLbl.Parent = Item
+
+    local OnlineLbl = Instance.new("TextLabel")
+    OnlineLbl.Size = UDim2.new(0, 90, 0, 16)
+    OnlineLbl.Position = UDim2.new(1, -98, 0, 4)
+    OnlineLbl.BackgroundTransparency = 1
+    OnlineLbl.Text = "👥 " .. onlineCount .. " online"
+    OnlineLbl.TextColor3 = onlineCount > 0 and Color3.fromRGB(180, 220, 180) or Color3.fromRGB(150, 150, 160)
+    OnlineLbl.Font = Enum.Font.GothamBold
+    OnlineLbl.TextSize = 10
+    OnlineLbl.TextXAlignment = Enum.TextXAlignment.Right
+    OnlineLbl.Parent = Item
+
+    local PreviewLbl = Instance.new("TextLabel")
+    PreviewLbl.Size = UDim2.new(1, -16, 0, 14)
+    PreviewLbl.Position = UDim2.new(0, 8, 0, 22)
+    PreviewLbl.BackgroundTransparency = 1
+    local previewText
+    if isImageText(lastChat) then
+        previewText = lastSender .. ": [Sticker]"
+    else
+        previewText = lastSender .. ": " .. stripTags(lastChat)
+    end
+    if #previewText > 55 then previewText = string.sub(previewText, 1, 52) .. "..." end
+    PreviewLbl.Text = previewText
+    PreviewLbl.TextColor3 = Color3.fromRGB(200, 200, 210)
+    PreviewLbl.Font = Enum.Font.Gotham
+    PreviewLbl.TextSize = 10
+    PreviewLbl.TextXAlignment = Enum.TextXAlignment.Left
+    PreviewLbl.Parent = Item
+
+    local NamesLbl = Instance.new("TextLabel")
+    NamesLbl.Size = UDim2.new(1, -90, 0, 14)
+    NamesLbl.Position = UDim2.new(0, 8, 0, 38)
+    NamesLbl.BackgroundTransparency = 1
+    local namesStr = table.concat(onlineNames, ", ")
+    if #namesStr > 40 then namesStr = string.sub(namesStr, 1, 37) .. "..." end
+    NamesLbl.Text = namesStr ~= "" and ("👤 " .. namesStr) or "👤 (kosong)"
+    NamesLbl.TextColor3 = Color3.fromRGB(140, 180, 220)
+    NamesLbl.Font = Enum.Font.Gotham
+    NamesLbl.TextSize = 9
+    NamesLbl.TextXAlignment = Enum.TextXAlignment.Left
+    NamesLbl.Parent = Item
+
+    local TimeLbl = Instance.new("TextLabel")
+    TimeLbl.Size = UDim2.new(0, 80, 0, 14)
+    TimeLbl.Position = UDim2.new(1, -88, 0, 38)
+    TimeLbl.BackgroundTransparency = 1
+    TimeLbl.Text = formatTimestamp(lastTs) .. (isStale and " ⚠" or "")
+    TimeLbl.TextColor3 = isStale and Color3.fromRGB(255, 120, 120) or Color3.fromRGB(150, 150, 160)
+    TimeLbl.Font = Enum.Font.Gotham
+    TimeLbl.TextSize = 9
+    TimeLbl.TextXAlignment = Enum.TextXAlignment.Right
+    TimeLbl.Parent = Item
+
+    -- Aktifkan aksi klik: tampilkan dialog konfirmasi + tombol Add Friend
+    Item.Activated:Connect(function()
+        local info = onlineCount .. " online • last " .. formatTimestamp(lastTs)
+        if isStale then
+            info = info .. "\n⚠ Server dekat timeout (>5 menit)"
+        end
+        showConfirmDialog(jobId, info, onlineNames, onlineIds)
+    end)
+end
+
+-- ============================================
+-- LOAD SERVERS
+-- ============================================
+local isFetching = false
+local refreshCooldownActive = false
+local cooldownRemaining = 0
+
+local function setRefreshButtonState()
+    if refreshCooldownActive then
+        RefreshBtn.Text = "WAIT (" .. cooldownRemaining .. "s)"
+        RefreshBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+        RfStroke.Color = Color3.fromRGB(80, 80, 90)
+    elseif isFetching then
+        RefreshBtn.Text = "LOADING..."
+        RefreshBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+        RfStroke.Color = CurrentThemeColor
+    else
+        RefreshBtn.Text = "REFRESH"
+        RefreshBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        RfStroke.Color = CurrentThemeColor
+    end
+end
+
+local function startCooldown()
+    refreshCooldownActive = true
+    cooldownRemaining = SERVER_COOLDOWN
+    setRefreshButtonState()
+    task.spawn(function()
+        while cooldownRemaining > 0 do
+            task.wait(1)
+            cooldownRemaining = cooldownRemaining - 1
+            setRefreshButtonState()
+        end
+        refreshCooldownActive = false
+        setRefreshButtonState()
+    end)
+end
+
+local function loadServers()
+    if isFetching or refreshCooldownActive then return end
+    isFetching = true
+    setRefreshButtonState()
+
+    for _, child in ipairs(SrvScroller:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+    SrvStatus.Text = "⏳ Mengambil daftar server..."
+    SrvStatus.TextColor3 = Color3.fromRGB(200, 200, 200)
+
+    task.spawn(function()
+        local ok, result = pcall(function()
+            local res = request_func({ Url = VERCEL_API, Method = "GET" })
+            if not res or res.StatusCode ~= 200 then
+                error("HTTP " .. tostring(res and res.StatusCode or "nil"))
+            end
+            return HttpService:JSONDecode(res.Body)
+        end)
+
+        isFetching = false
+
+        if not ok or not result or not result.servers then
+            SrvStatus.Text = "❌ Gagal load: " .. tostring(result)
+            SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
+            setRefreshButtonState()
+            return
+        end
+
+        local dedupMap = {}
+        for _, srv in ipairs(result.servers) do
+            local key = srv.server
+            if key then
+                local existing = dedupMap[key]
+                if not existing or (srv.last_ts or 0) > (existing.last_ts or 0) then
+                    dedupMap[key] = srv
+                end
+            end
+        end
+
+        local activeServers = {}
+        local now = os.time()
+        local selfName = "SecretChat_" .. game.JobId
+        for key, srv in pairs(dedupMap) do
+            local ts = math.floor(srv.last_ts or 0)
+            local age = now - ts
+            local isSelf = (key == selfName)
+            if age <= SERVER_TIMEOUT_SECONDS and not isSelf then
+                table.insert(activeServers, srv)
+            end
+        end
+
+        table.sort(activeServers, function(a, b)
+            return (a.last_ts or 0) > (b.last_ts or 0)
+        end)
+
+        for i, srv in ipairs(activeServers) do
+            createServerItem(srv, i)
+        end
+
+        SrvScroller.CanvasSize = UDim2.new(0, 0, 0, SrvLayout.AbsoluteContentSize.Y + 12)
+
+        if #activeServers == 0 then
+            SrvStatus.Text = "Tidak ada server aktif (semua >5 menit atau kosong)"
+            SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
+        else
+            SrvStatus.Text = "✅ " .. #activeServers .. " server aktif • klik untuk join"
+            SrvStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
+        end
+
+        setRefreshButtonState()
+        startCooldown()
+    end)
+end
+
+RefreshBtn.Activated:Connect(function()
+    if isFetching or refreshCooldownActive then return end
+    loadServers()
+end)
+
+-- ============================================
 -- SETTINGS TAB
 -- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
@@ -693,120 +1286,28 @@ local SetTitle = Instance.new("TextLabel")
 SetTitle.Size = UDim2.new(1, -30, 0, 25)
 SetTitle.Position = UDim2.new(0, 15, 0, 12)
 SetTitle.BackgroundTransparency = 1
-SetTitle.Text = "CHAT AS (pilih nama pemain di server)"
+SetTitle.Text = "PENGATURAN"
 SetTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 SetTitle.Font = Enum.Font.GothamBold
 SetTitle.TextSize = 12
 SetTitle.TextXAlignment = Enum.TextXAlignment.Left
 SetTitle.Parent = SettingsContentFrame
 
-local DropdownBtn = Instance.new("TextButton")
-DropdownBtn.Size = UDim2.new(1, -30, 0, 34)
-DropdownBtn.Position = UDim2.new(0, 15, 0, 40)
-DropdownBtn.BackgroundColor3 = SecondaryBG
-DropdownBtn.Text = "  " .. ChatAsName .. "  ▼"
-DropdownBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-DropdownBtn.Font = Enum.Font.GothamBold
-DropdownBtn.TextSize = 12
-DropdownBtn.TextXAlignment = Enum.TextXAlignment.Left
-DropdownBtn.Parent = SettingsContentFrame
+local ChatIdentityLbl = Instance.new("TextLabel")
+ChatIdentityLbl.Size = UDim2.new(1, -30, 0, 18)
+ChatIdentityLbl.Position = UDim2.new(0, 15, 0, 42)
+ChatIdentityLbl.BackgroundTransparency = 1
+ChatIdentityLbl.Text = "Chat sebagai: " .. ChatAsName
+ChatIdentityLbl.TextColor3 = Color3.fromRGB(200, 200, 210)
+ChatIdentityLbl.Font = Enum.Font.Gotham
+ChatIdentityLbl.TextSize = 11
+ChatIdentityLbl.TextXAlignment = Enum.TextXAlignment.Left
+ChatIdentityLbl.Parent = SettingsContentFrame
 
-local DBCorner = Instance.new("UICorner")
-DBCorner.CornerRadius = UDim.new(0, 8)
-DBCorner.Parent = DropdownBtn
-
-local DBStroke = Instance.new("UIStroke")
-DBStroke.Thickness = 1.5
-DBStroke.Color = CurrentThemeColor
-DBStroke.Parent = DropdownBtn
-
-local DropdownList = Instance.new("ScrollingFrame")
-DropdownList.Size = UDim2.new(1, -30, 0, 90)
-DropdownList.Position = UDim2.new(0, 15, 0, 78)
-DropdownList.BackgroundColor3 = SecondaryBG
-DropdownList.BorderSizePixel = 0
-DropdownList.Visible = false
-DropdownList.ZIndex = 20
-DropdownList.CanvasSize = UDim2.new(0, 0, 0, 0)
-DropdownList.ScrollBarThickness = 3
-DropdownList.Parent = SettingsContentFrame
-
-local DLCorner = Instance.new("UICorner")
-DLCorner.CornerRadius = UDim.new(0, 8)
-DLCorner.Parent = DropdownList
-
-local DLStroke = Instance.new("UIStroke")
-DLStroke.Thickness = 1.5
-DLStroke.Color = CurrentThemeColor
-DLStroke.Parent = DropdownList
-
-local DLList = Instance.new("UIListLayout")
-DLList.SortOrder = Enum.SortOrder.LayoutOrder
-DLList.Padding = UDim.new(0, 2)
-DLList.Parent = DropdownList
-
-local function selectChatAs(name, id)
-    ChatAsName = name
-    SpoofUserId = id or UserId
-    DropdownBtn.Text = "  " .. name .. "  ▼"
-    DropdownList.Visible = false
-end
-
-local function rebuildDropdown()
-    for _, child in ipairs(DropdownList:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
-    end
-
-    refreshPlayerRegistry()
-
-    for _, entry in ipairs(Registry) do
-        local Item = Instance.new("TextButton")
-        Item.Size = UDim2.new(1, 0, 0, 26)
-        Item.BackgroundColor3 = SecondaryBG
-        Item.BackgroundTransparency = 1
-        Item.Text = "  " .. entry.Name
-        Item.TextColor3 = Color3.fromRGB(255, 255, 255)
-        Item.Font = Enum.Font.Gotham
-        Item.TextSize = 11
-        Item.TextXAlignment = Enum.TextXAlignment.Left
-        Item.ZIndex = 21
-        Item.Parent = DropdownList
-        Item.Activated:Connect(function()
-            selectChatAs(entry.Name, entry.Id)
-        end)
-    end
-
-    task.delay(0.1, function()
-        if DropdownList and DropdownList.Parent then
-            DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
-        end
-    end)
-end
-
-rebuildDropdown()
-
-DropdownBtn.Activated:Connect(function()
-    DropdownList.Visible = not DropdownList.Visible
-    if DropdownList.Visible then
-        rebuildDropdown()
-    end
-end)
-
-Players.PlayerAdded:Connect(function()
-    task.wait(0.5)
-    rebuildDropdown()
-end)
-Players.PlayerRemoving:Connect(function()
-    task.wait(0.3)
-    rebuildDropdown()
-end)
-
--- ============================================
--- RGB TOGGLE (di Settings)
--- ============================================
+-- RGB TOGGLE
 local RGBToggleBtn = Instance.new("TextButton")
 RGBToggleBtn.Size = UDim2.new(1, -30, 0, 32)
-RGBToggleBtn.Position = UDim2.new(0, 15, 0, 172)
+RGBToggleBtn.Position = UDim2.new(0, 15, 0, 75)
 RGBToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
 RGBToggleBtn.Text = "  RGB NAMA & BIO: OFF"
 RGBToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -838,83 +1339,209 @@ RGBToggleBtn.Activated:Connect(function()
     end
 end)
 
--- Manual input
-local ManualTitle = Instance.new("TextLabel")
-ManualTitle.Size = UDim2.new(1, -30, 0, 16)
-ManualTitle.Position = UDim2.new(0, 15, 0, 212)
-ManualTitle.BackgroundTransparency = 1
-ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
-ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
-ManualTitle.Font = Enum.Font.Gotham
-ManualTitle.TextSize = 10
-ManualTitle.TextXAlignment = Enum.TextXAlignment.Left
-ManualTitle.Parent = SettingsContentFrame
+local RPNameInfo = Instance.new("TextLabel")
+RPNameInfo.Size = UDim2.new(1, -30, 0, 18)
+RPNameInfo.Position = UDim2.new(0, 15, 0, 118)
+RPNameInfo.BackgroundTransparency = 1
+RPNameInfo.Text = "RP Name otomatis di-set saat script jalan."
+RPNameInfo.TextColor3 = Color3.fromRGB(150, 150, 160)
+RPNameInfo.Font = Enum.Font.Gotham
+RPNameInfo.TextSize = 10
+RPNameInfo.TextXAlignment = Enum.TextXAlignment.Left
+RPNameInfo.Parent = SettingsContentFrame
 
-local ManualName = Instance.new("TextBox")
-ManualName.Size = UDim2.new(0.7, -10, 0, 30)
-ManualName.Position = UDim2.new(0, 15, 0, 230)
-ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-ManualName.PlaceholderText = "Nama palsu..."
-ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-ManualName.Text = ""
-ManualName.TextColor3 = Color3.fromRGB(255, 255, 255)
-ManualName.Font = Enum.Font.Gotham
-ManualName.TextSize = 12
-ManualName.Parent = SettingsContentFrame
+-- ============================================
+-- ABOUT TAB
+-- ============================================
+local AboutContentFrame = Instance.new("Frame", MainFrame)
+AboutContentFrame.Size = UDim2.new(1, 0, 1, -45)
+AboutContentFrame.Position = UDim2.new(0, 0, 0, 45)
+AboutContentFrame.BackgroundTransparency = 1
+AboutContentFrame.Visible = false
 
-local MNCorner = Instance.new("UICorner")
-MNCorner.CornerRadius = UDim.new(0, 8)
-MNCorner.Parent = ManualName
+-- Scroll agar tutorial muat
+local AboutScroll = Instance.new("ScrollingFrame")
+AboutScroll.Size = UDim2.new(1, -10, 1, -5)
+AboutScroll.Position = UDim2.new(0, 5, 0, 0)
+AboutScroll.BackgroundTransparency = 1
+AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 600)
+AboutScroll.ScrollBarThickness = 3
+AboutScroll.Parent = AboutContentFrame
 
-local MNStroke = Instance.new("UIStroke")
-MNStroke.Thickness = 1.5
-MNStroke.Color = CurrentThemeColor
-MNStroke.Parent = ManualName
+local AboutBox = Instance.new("Frame")
+AboutBox.Size = UDim2.new(1, -60, 0, 130)
+AboutBox.Position = UDim2.new(0, 30, 0, 10)
+AboutBox.BackgroundColor3 = SecondaryBG
+AboutBox.BorderSizePixel = 0
+AboutBox.Parent = AboutScroll
 
-local SaveManualBtn = Instance.new("TextButton")
-SaveManualBtn.Size = UDim2.new(0, 100, 0, 30)
-SaveManualBtn.Position = UDim2.new(1, -115, 0, 230)
-SaveManualBtn.BackgroundColor3 = CurrentThemeColor
-SaveManualBtn.Text = "Simpan"
-SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SaveManualBtn.Font = Enum.Font.GothamBold
-SaveManualBtn.TextSize = 12
-SaveManualBtn.Parent = SettingsContentFrame
+local AB_Corner = Instance.new("UICorner")
+AB_Corner.CornerRadius = UDim.new(0, 12)
+AB_Corner.Parent = AboutBox
 
-local SMCorner = Instance.new("UICorner")
-SMCorner.CornerRadius = UDim.new(0, 8)
-SMCorner.Parent = SaveManualBtn
+local AB_Stroke = Instance.new("UIStroke")
+AB_Stroke.Thickness = 2
+AB_Stroke.Color = CurrentThemeColor
+AB_Stroke.Parent = AboutBox
 
-SaveManualBtn.Activated:Connect(function()
-    if ManualName.Text ~= "" then
-        selectChatAs(ManualName.Text, UserId)
-        ManualName.Text = ""
-    end
+local DevTitle = Instance.new("TextLabel")
+DevTitle.Size = UDim2.new(1, -20, 0, 18)
+DevTitle.Position = UDim2.new(0, 15, 0, 8)
+DevTitle.BackgroundTransparency = 1
+DevTitle.Text = "DEVELOPER"
+DevTitle.TextColor3 = Color3.fromRGB(150, 150, 160)
+DevTitle.Font = Enum.Font.GothamBold
+DevTitle.TextSize = 10
+DevTitle.TextXAlignment = Enum.TextXAlignment.Left
+DevTitle.Parent = AboutBox
+
+local DevName = Instance.new("TextLabel")
+DevName.Size = UDim2.new(1, -20, 0, 30)
+DevName.Position = UDim2.new(0, 15, 0, 26)
+DevName.BackgroundTransparency = 1
+DevName.Text = DEV_USERNAME
+DevName.TextColor3 = CurrentThemeColor
+DevName.Font = Enum.Font.GothamBlack
+DevName.TextSize = 22
+DevName.TextXAlignment = Enum.TextXAlignment.Left
+DevName.Parent = AboutBox
+
+local FollowBtn = Instance.new("TextButton")
+FollowBtn.Size = UDim2.new(0, 150, 0, 28)
+FollowBtn.Position = UDim2.new(0, 15, 0, 62)
+FollowBtn.BackgroundColor3 = CurrentThemeColor
+FollowBtn.Text = "IKUTI (Follow)"
+FollowBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FollowBtn.Font = Enum.Font.GothamBold
+FollowBtn.TextSize = 11
+FollowBtn.Parent = AboutBox
+
+local FB_Corner = Instance.new("UICorner")
+FB_Corner.CornerRadius = UDim.new(0, 8)
+FB_Corner.Parent = FollowBtn
+
+local FollowStatus = Instance.new("TextLabel")
+FollowStatus.Size = UDim2.new(1, -20, 0, 16)
+FollowStatus.Position = UDim2.new(0, 15, 0, 95)
+FollowStatus.BackgroundTransparency = 1
+FollowStatus.Text = ""
+FollowStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
+FollowStatus.Font = Enum.Font.Gotham
+FollowStatus.TextSize = 10
+FollowStatus.TextXAlignment = Enum.TextXAlignment.Left
+FollowStatus.Parent = AboutBox
+
+FollowBtn.Activated:Connect(function()
+    FollowBtn.Text = "..."
+    FollowStatus.Text = ""
+    task.spawn(function()
+        local ok, err = pcall(function()
+            if not request_func then error("Executor tidak support HTTP") end
+            local res = request_func({
+                Url = "https://friends.roblox.com/v1/users/" .. tostring(DEV_USERID) .. "/follow",
+                Method = "POST",
+                Headers = {
+                    ["Content-Type"] = "application/json",
+                    ["Accept"] = "application/json",
+                },
+                Body = "{}",
+            })
+            if not res then error("No response") end
+            if res.StatusCode == 200 or res.StatusCode == 204 then
+                return true
+            else
+                error("HTTP " .. tostring(res.StatusCode))
+            end
+        end)
+        if ok then
+            FollowBtn.Text = "✓ Diikuti!"
+            FollowBtn.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
+            FollowStatus.Text = "Berhasil follow " .. DEV_USERNAME
+            FollowStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
+            task.delay(3, function()
+                if FollowBtn and FollowBtn.Parent then
+                    FollowBtn.Text = "IKUTI (Follow)"
+                    FollowBtn.BackgroundColor3 = CurrentThemeColor
+                end
+            end)
+        else
+            FollowBtn.Text = "❌ Gagal"
+            FollowBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
+            FollowStatus.Text = "Error: " .. tostring(err)
+            FollowStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
+            task.delay(3, function()
+                if FollowBtn and FollowBtn.Parent then
+                    FollowBtn.Text = "IKUTI (Follow)"
+                    FollowBtn.BackgroundColor3 = CurrentThemeColor
+                end
+            end)
+        end
+    end)
+end)
+
+-- TUTORIAL BOX
+local TutorialBox = Instance.new("Frame")
+TutorialBox.Size = UDim2.new(1, -60, 0, 360)
+TutorialBox.Position = UDim2.new(0, 30, 0, 150)
+TutorialBox.BackgroundColor3 = SecondaryBG
+TutorialBox.BorderSizePixel = 0
+TutorialBox.Parent = AboutScroll
+
+local TB_Corner = Instance.new("UICorner")
+TB_Corner.CornerRadius = UDim.new(0, 12)
+TB_Corner.Parent = TutorialBox
+
+local TB_Stroke = Instance.new("UIStroke")
+TB_Stroke.Thickness = 2
+TB_Stroke.Color = Color3.fromRGB(100, 200, 255)
+TB_Stroke.Parent = TutorialBox
+
+local TutorialTitle = Instance.new("TextLabel")
+TutorialTitle.Size = UDim2.new(1, -20, 0, 22)
+TutorialTitle.Position = UDim2.new(0, 15, 0, 10)
+TutorialTitle.BackgroundTransparency = 1
+TutorialTitle.Text = "📖 CARA PAKAI FITUR SERVERS"
+TutorialTitle.TextColor3 = Color3.fromRGB(100, 200, 255)
+TutorialTitle.Font = Enum.Font.GothamBold
+TutorialTitle.TextSize = 12
+TutorialTitle.TextXAlignment = Enum.TextXAlignment.Left
+TutorialTitle.Parent = TutorialBox
+
+local TutorialText = Instance.new("TextLabel")
+TutorialText.Size = UDim2.new(1, -20, 0, 310)
+TutorialText.Position = UDim2.new(0, 15, 0, 38)
+TutorialText.BackgroundTransparency = 1
+TutorialText.Text = "1.  Buka tab SERVERS di bagian atas.\n\n"
+    .. "2.  Klik tombol REFRESH untuk mulai mencari server.\n\n"
+    .. "3.  Tunggu sebentar — sistem akan mencari di SELURUH server\n"
+    .. "     yang memiliki user Riser CHAT aktif dalam 5 menit terakhir.\n"
+    .. "     (loading bisa agak lama karena memindai semua server)\n\n"
+    .. "4.  Server yang muncul HANYA yang ada user Riser aktif.\n"
+    .. "     Setelah muncul daftar server, klik salah satu server.\n\n"
+    .. "5.  Akan muncul dialog konfirmasi berisi info server dan\n"
+    .. "     daftar nama user yang online.\n\n"
+    .. "6.  Klik 'JOIN SEKARANG' untuk teleport ke server tersebut.\n\n"
+    .. "7.  Tombol REFRESH memiliki cooldown 30 detik.\n"
+    .. "     Jadi tunggu sampai hitungan mundur selesai."
+TutorialText.TextColor3 = Color3.fromRGB(230, 230, 240)
+TutorialText.Font = Enum.Font.Gotham
+TutorialText.TextSize = 10
+TutorialText.TextWrapped = true
+TutorialText.TextXAlignment = Enum.TextXAlignment.Left
+TutorialText.TextYAlignment = Enum.TextYAlignment.Top
+TutorialText.Parent = TutorialBox
+
+-- Update canvas size
+task.delay(0.2, function()
+    AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 540)
 end)
 
 -- ============================================
 -- OVERHEAD BUBBLE
 -- ============================================
 local function createOverheadBubble(displayName, text)
-    local targetPlayer = Players:FindFirstChild(displayName)
-    if not targetPlayer then
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if (plr.DisplayName or plr.Name) == displayName then
-                targetPlayer = plr
-                break
-            end
-        end
-    end
-
-    local head = nil
-    if targetPlayer and targetPlayer.Character then
-        head = targetPlayer.Character:FindFirstChild("Head")
-    end
-
-    if not head and displayName == ChatAsName and LocalPlayer.Character then
-        head = LocalPlayer.Character:FindFirstChild("Head")
-    end
-
+    if not LocalPlayer.Character then return end
+    local head = LocalPlayer.Character:FindFirstChild("Head")
     if not head then return end
 
     if head:FindFirstChild("RiserOverhead") then
@@ -959,8 +1586,7 @@ local function createOverheadBubble(displayName, text)
     msgLbl.Size = UDim2.new(1, -10, 0, 24)
     msgLbl.Position = UDim2.new(0, 5, 0, 20)
     msgLbl.BackgroundTransparency = 1
-    msgLbl.Text = (string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset"))
-        and "[Sticker]" or text
+    msgLbl.Text = isImageText(text) and "[Sticker]" or text
     msgLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     msgLbl.Font = Enum.Font.Gotham
     msgLbl.TextSize = 10
@@ -1025,7 +1651,7 @@ local sendNotification = function(senderName, text, avatarId)
     NText.Position = UDim2.new(0, 65, 0, 28)
     NText.BackgroundTransparency = 1
     local preview = text or ""
-    if string.find(preview, "rbxassetid://") or string.find(preview, "rbxthumb://") or string.find(preview, "roblox.com/asset") then
+    if isImageText(preview) then
         preview = "Sent a sticker"
     else
         preview = "Message: " .. preview
@@ -1157,8 +1783,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         Label.Parent = MsgFrame
         Label.Text = '<font color="#FFFFFF"><b>' .. sender .. '</b></font>:'
 
-        local isImage = string.find(text, "rbxassetid://") or string.find(text, "rbxthumb://") or string.find(text, "roblox.com/asset")
-        if isImage then
+        if isImageText(text) then
             local Img = Instance.new("ImageLabel")
             Img.Size = UDim2.new(0, 110, 0, 110)
             Img.Position = UDim2.new(0, 0, 0, 20)
@@ -1231,7 +1856,7 @@ sendMessage = function(message, isSystemMsg)
     if isSystemMsg then
         addMessageToUI(nil, message, nil, true, false)
     else
-        addMessageToUI(ChatAsName, message, SpoofUserId, false, false)
+        addMessageToUI(ChatAsName, message, ChatAvatarId, false, false)
     end
     TextBox.Text = ""
 
@@ -1239,7 +1864,7 @@ sendMessage = function(message, isSystemMsg)
         Sender = isSystemMsg and "SYSTEM" or ChatAsName,
         Text = message,
         Timestamp = os.time(),
-        UserId = isSystemMsg and 0 or SpoofUserId,
+        UserId = isSystemMsg and 0 or ChatAvatarId,
         IsSystem = isSystemMsg or false
     })
 
@@ -1260,14 +1885,21 @@ end
 -- TAB SWITCHING
 -- ============================================
 local function SwitchTab(tab)
-    ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
-    SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or Color3.fromRGB(150, 150, 160)
+    local muted = Color3.fromRGB(150, 150, 160)
+    ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
+    ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
+    SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
+    AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
     ChatContentFrame.Visible = (tab == "Chat")
+    ServersContentFrame.Visible = (tab == "Servers")
     SettingsContentFrame.Visible = (tab == "Settings")
+    AboutContentFrame.Visible = (tab == "About")
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
+ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
+AboutTabBtn.Activated:Connect(function() SwitchTab("About") end)
 
 SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
 TextBox.FocusLost:Connect(function(enterPressed)
@@ -1283,7 +1915,6 @@ local function startChatSystem()
     IsFullyLoaded = true
     MainFrame.Visible = true
 
-    -- Center setelah UI beneran ter-render
     task.defer(function()
         task.wait(0.1)
         if MainFrame and MainFrame.Parent then
@@ -1291,7 +1922,7 @@ local function startChatSystem()
         end
     end)
 
-    -- AUTO SET RP NAME (sekali, setelah 1 detik)
+    -- AUTO SET RP NAME (sekali)
     task.spawn(function()
         task.wait(1)
         pcall(function()
@@ -1301,7 +1932,7 @@ local function startChatSystem()
         end)
     end)
 
-    -- AUTO NYALAKAN RGB (setelah 1.5 detik)
+    -- AUTO NYALAKAN RGB
     task.spawn(function()
         task.wait(1.5)
         if not RGB_ACTIVE then
