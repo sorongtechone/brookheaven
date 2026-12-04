@@ -1590,12 +1590,12 @@ TutorialText.Text = "CHAT\n"
     .. "• Copy = salin isi chat (tanpa nama).\n"
     .. "• Klik pesan lagi untuk sembunyikan tombol.\n"
     .. "• Folder = pilih stiker.\n\n\n"
-    .. "• Fungsi servers adalah untuk melihat user yang online riser chat dari server mana sehingga kita bisa join server tersebut.\n\n"
+    .. "• Fungsi servers adalah untuk melihat user yang sedang online riser chat dari server mana 5 menit terakhir, sehingga kita bisa join server tersebut.\n\n"
 
     .. "Penggunaan Tab SERVERS\n"
-    .. "• Klik REFRESH, tunggu timer loading selesai(agak lama tungguin aja).\n"
-    .. "• Klik server -> konfirmasi -> JOIN SEKARANG.\n"
-    .. "• Cooldown refresh 30 detik."
+    .. "• Klik REFRESH, tunggu timer loading selesai(agak lama tungguin aja sekitar 1 menit paling lama).\n"
+    .. "• Klik salah satu server -> klik JOIN SEKARANG maka otomatis akan pindah ke server tersebut.\n"
+    .. "• Jika Tidak bisa join, itu pasti Server Private atau Penuh.\n"
 TutorialText.TextColor3 = Color3.fromRGB(230, 230, 240)
 TutorialText.Font = Enum.Font.Gotham
 TutorialText.TextSize = 10
