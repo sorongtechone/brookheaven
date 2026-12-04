@@ -1,20 +1,25 @@
 --[[
-    RISER CHAT v8
+    RISER CHAT v8.1
     By soq_lnx
     Developed for Clara
 
+    CHANGELOG v8.1:
+    - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
+      agar fokus input lebih stabil dan tidak "ketutup" elemen lain
+    - TextBox.ClearTextOnFocus = false (teks balasan tidak hilang saat tap)
+    - Handler ReplyInline diperbaiki: ActionRow disembunyikan DULU,
+      baru set TextBox, wait 0.05, lalu CaptureFocus (lebih reliable)
+
     CHANGELOG v8:
-    - Action Menu terpisah (ScreenGui terpisah) DIHAPUS
+    - Action Menu terpisah DIHAPUS
     - Tombol Balas / Copy sekarang INLINE di bawah setiap pesan chat
     - Klik pesan untuk toggle tampil/sembunyi tombol aksi
     - Tidak perlu deteksi klik di luar, tidak perlu positioning manual
-    - Lebih stabil di mobile, lebih sedikit kode
 
     CHANGELOG v7:
     - Splash screen, tab Chat/Servers/Settings/About
     - RGB nama & bio, RP name auto-set
     - Server browser dengan Vercel API
-    - Reply/Copy action menu (dihapus di v8)
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -153,7 +158,7 @@ if not request_func then
 end
 
 -- ============================================
--- CLIPBOARD HELPER (dipindah ke atas, dipakai oleh addMessageToUI)
+-- CLIPBOARD HELPER
 -- ============================================
 local function copyToClipboard(text)
     local ok = pcall(function()
@@ -247,7 +252,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8"
+SplashSub.Text = "VERSION v8.1"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -312,7 +317,6 @@ SpStrokeInner.Parent = SplashOk
 -- ============================================
 if TargetGui:FindFirstChild("RiserChat") then TargetGui.RiserChat:Destroy() end
 if TargetGui:FindFirstChild("RiserChat_Notifs") then TargetGui.RiserChat_Notifs:Destroy() end
--- Bersihkan sisa ActionMenu dari versi lama (jika ada)
 if TargetGui:FindFirstChild("RiserChat_ActionMenu") then TargetGui.RiserChat_ActionMenu:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -670,12 +674,13 @@ task.delay(0.1, function()
     StickerScroller.CanvasSize = UDim2.new(0, 0, 0, StickerLayout.AbsoluteContentSize.Y + 15)
 end)
 
--- INPUT BAR
+-- INPUT BAR (v8.1: properti Active/ZIndex dipertegas)
 local InputBar = Instance.new("Frame")
 InputBar.Size = UDim2.new(1, -30, 0, 42)
 InputBar.Position = UDim2.new(0, 15, 1, -52)
 InputBar.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-InputBar.ZIndex = 3
+InputBar.ZIndex = 20
+InputBar.Active = true
 InputBar.Parent = ChatContentFrame
 
 local InputCorner = Instance.new("UICorner")
@@ -707,7 +712,10 @@ TextBox.TextColor3 = Color3.fromRGB(255, 255, 255)
 TextBox.Font = Enum.Font.Gotham
 TextBox.TextSize = 13
 TextBox.TextXAlignment = Enum.TextXAlignment.Left
-TextBox.ZIndex = 3
+TextBox.ZIndex = 21
+TextBox.Active = true
+TextBox.Selectable = true
+TextBox.ClearTextOnFocus = false
 TextBox.Parent = InputBar
 
 local SendBtn = Instance.new("TextButton")
@@ -1926,15 +1934,22 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             end
         end)
 
-        -- Handler Balas
+        -- Handler Balas (v8.1: urutan fix + wait sebelum CaptureFocus)
         ReplyInline.Activated:Connect(function()
             local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
             local preview10 = string.sub(replyText, 1, 10)
-            TextBox.Text = "(" .. sender .. ":" .. preview10 .. ")balasan:"
-            TextBox.CursorPosition = #TextBox.Text + 1
-            task.defer(function() TextBox:CaptureFocus() end)
+
             ActionRow.Visible = false
             ActionRow.Size = UDim2.new(1, 0, 0, 0)
+
+            TextBox.Text = "(" .. sender .. ":" .. preview10 .. ")balasan:"
+            TextBox.CursorPosition = #TextBox.Text + 1
+
+            task.wait(0.05)
+
+            if TextBox and TextBox.Parent then
+                TextBox:CaptureFocus()
+            end
         end)
 
         -- Handler Copy
