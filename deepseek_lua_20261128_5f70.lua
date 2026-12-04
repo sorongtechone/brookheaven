@@ -2004,17 +2004,17 @@ end
 ReplyBtn.Activated:Connect(function()
     if not selectedMessage then return end
     local replyName = selectedMessage.name
-    local replyText = selectedMessage.text
-    local previewText
+    local replyText
     if selectedMessage.isImage then
-        previewText = "[Sticker]"
+        replyText = "[Sticker]"
     else
-        previewText = stripTags(replyText)
+        replyText = stripTags(selectedMessage.text)
     end
-    if #previewText > 10 then
-        previewText = string.sub(previewText, 1, 10) .. "..."
-    end
-    TextBox.Text = replyName .. ": " .. previewText .. " "
+    -- Ambil 10 karakter pertama saja
+    local preview10 = string.sub(replyText, 1, 10)
+    -- Format: (nama:10huruf)balasan:
+    TextBox.Text = "(" .. replyName .. ":" .. preview10 .. ")balasan:"
+    TextBox.CursorPosition = #TextBox.Text + 1
     TextBox:CaptureFocus()
     hideActionMenu()
 end)
