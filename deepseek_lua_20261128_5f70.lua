@@ -4,10 +4,9 @@
     Developed for Clara
 
     CHANGELOG v8.2:
-    - Handler ReplyInline TIDAK lagi memanggil CaptureFocus
-      (fokus input tidak dipaksa, user tap sendiri kalau mau lanjut)
-    - ActionRow disembunyikan dulu, baru TextBox.Text di-set
-    - CursorPosition di-set ke akhir teks setelah TextBox.Text diisi
+    - Handler ReplyInline TIDAK memanggil CaptureFocus
+    - Handler ReplyInline TIDAK mengeset CursorPosition
+    - ActionRow disembunyikan dulu, baru TextBox.Text diisi
 
     CHANGELOG v8.1:
     - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
@@ -1935,7 +1934,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             end
         end)
 
-        -- HANDLER BALAS (v8.2): tanpa CaptureFocus
+        -- HANDLER BALAS (v8.2): tanpa CaptureFocus, tanpa CursorPosition
         ReplyInline.Activated:Connect(function()
             local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
             local preview10 = string.sub(replyText, 1, 10)
@@ -1944,7 +1943,6 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             ActionRow.Size = UDim2.new(1, 0, 0, 0)
 
             TextBox.Text = "(" .. sender .. ":" .. preview10 .. ")balasan:"
-            TextBox.CursorPosition = #TextBox.Text + 1
         end)
 
         CopyInline.Activated:Connect(function()
