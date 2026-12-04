@@ -1,28 +1,4 @@
---[[
-    ============================================================
-    RISER CHAT — VERSION v7
-    Developed for Clara 💖
-    By soq_lnx
-    ============================================================
-    
-    UPDATE LOG:
-    - ✅ Fitur Balas (Reply): klik chat → menu Balas → isi otomatis
-         "nama_user: 10hurufpertama..." ke TextBox + fokus
-    - ✅ Fitur Copy: klik chat → menu Copy → salin ISI TEKS saja
-         ke clipboard (tanpa "nama: " di depan)
-    - ✅ Action Menu diperbaiki: MsgFrame diberi area klik penuh
-         (BackgroundTransparency = 0.99) agar seluruh area pesan
-         bisa diklik, bukan cuma teksnya
-    - ✅ Tombol Balas/Copy punya area klik penuh (bg transparan 0.95)
-    - ✅ ZIndex dinaikkan (500) + ScreenGui.DisplayOrder = 50
-         agar ActionMenu tidak tertutup elemen lain
-    - ✅ "Developed for Clara" ditampilkan di Splash + tab ABOUT
-    - ✅ Timer loading server (LOADING (Xs)) saat refresh
-    - ✅ Tutorial di tab ABOUT diringkas & dirapikan
-    - ❌ Badge PRIVAT/PUBLIK DIHAPUS — karena tidak akurat
-         (sering muncul PUBLIK tapi tidak bisa join)
-    ============================================================
---]]
+
 
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
