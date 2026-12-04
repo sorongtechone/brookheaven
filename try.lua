@@ -1,23 +1,22 @@
 --[[
-    RISER CHAT — SPOOF BY NAME
-    Modified Version v6
+    RISER CHAT — v7
     By soq_lnx
 
     - Splash: "RISER CHAT" (kotak tengah, double border)
-    - Tab: CHAT + SERVERS + SETTINGS
+    - Tab: CHAT + SERVERS + SETTINGS + ABOUT
     - Server list: fetch dari Vercel API — MANUAL via tombol REFRESH
       → gak ada auto-refresh
       → countdown display "REFRESH (30s)" setelah klik, tombol disable sampai 0
       → dedup by server key (fix duplikat)
       → filter timeout 5 menit, sort by last_ts
     - Klik server = dialog konfirmasi dulu sebelum teleport
-    - Selector: nama pemain di server (auto-refresh join/leave)
-    - Kirim chat: Sender = nama yang dipilih → Firebase
-    - Penerima: kalau nama itu ada di server → overhead bubble nempel ke kepala orang itu
+    - Chat: kirim pakai nama sendiri (NO SPOOF)
+    - Penerima: overhead bubble nempel ke kepala sendiri
     - Notif popup + auto-scroll
     - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
     - Toggle RGB nama & bio (di Settings) + auto nyala di awal
     - Auto set RP Name saat script jalan
+    - Tab ABOUT: developer soq_lnx + tombol Follow (Roblox API) + thanks to Clara my love
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -56,10 +55,14 @@ local MAX_RENDERED_IDS = 2000
 
 -- Vercel API config
 local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
-local SERVER_COOLDOWN = 30      -- tombol REFRESH terkunci selama ini setelah diklik
+local SERVER_COOLDOWN = 30
 local SERVER_TIMEOUT_SECONDS = 5 * 60
 
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
+
+-- Developer info
+local DEV_USERNAME = "soq_lnx"
+local DEV_USERID = 11842683015
 
 -- ============================================
 -- RGB + RP NAME STATE
@@ -120,30 +123,10 @@ local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
 
 -- ============================================
--- SPOOF STATE (by NAME)
+-- CHAT IDENTITY (fixed — no spoof)
 -- ============================================
 local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
-local SpoofUserId = LocalPlayer.UserId
-
-local Registry = {}
-
-local function refreshPlayerRegistry()
-    Registry = {}
-    table.insert(Registry, {
-        Name = LocalPlayer.DisplayName or LocalPlayer.Name,
-        Id = LocalPlayer.UserId,
-    })
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            table.insert(Registry, {
-                Name = plr.DisplayName or plr.Name,
-                Id = plr.UserId,
-            })
-        end
-    end
-end
-
-refreshPlayerRegistry()
+local ChatAvatarId = LocalPlayer.UserId
 
 -- ============================================
 -- HTTP WRAPPER
@@ -229,7 +212,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "MODIFIED VERSION v6"
+SplashSub.Text = "VERSION v7"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -464,7 +447,7 @@ Header.ZIndex = 3
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0.35, 0, 1, 0)
+Title.Size = UDim2.new(0.25, 0, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
 Title.Text = "RISER CHAT"
@@ -476,8 +459,8 @@ Title.ZIndex = 3
 Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(0, 240, 0, 30)
-TabContainer.Position = UDim2.new(1, -250, 0, 7)
+TabContainer.Size = UDim2.new(0, 300, 0, 30)
+TabContainer.Position = UDim2.new(1, -310, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
 TabContainer.ZIndex = 3
 TabContainer.Parent = Header
@@ -487,7 +470,7 @@ TCInfo.CornerRadius = UDim.new(0, 8)
 TCInfo.Parent = TabContainer
 
 local ChatTabBtn = Instance.new("TextButton")
-ChatTabBtn.Size = UDim2.new(1/3, 0, 1, 0)
+ChatTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
 ChatTabBtn.BackgroundTransparency = 1
 ChatTabBtn.Text = "CHAT"
 ChatTabBtn.TextColor3 = CurrentThemeColor
@@ -497,8 +480,8 @@ ChatTabBtn.ZIndex = 50
 ChatTabBtn.Parent = TabContainer
 
 local ServersTabBtn = Instance.new("TextButton")
-ServersTabBtn.Size = UDim2.new(1/3, 0, 1, 0)
-ServersTabBtn.Position = UDim2.new(1/3, 0, 0, 0)
+ServersTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+ServersTabBtn.Position = UDim2.new(1/4, 0, 0, 0)
 ServersTabBtn.BackgroundTransparency = 1
 ServersTabBtn.Text = "SERVERS"
 ServersTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -508,8 +491,8 @@ ServersTabBtn.ZIndex = 50
 ServersTabBtn.Parent = TabContainer
 
 local SettingsTabBtn = Instance.new("TextButton")
-SettingsTabBtn.Size = UDim2.new(1/3, 0, 1, 0)
-SettingsTabBtn.Position = UDim2.new(2/3, 0, 0, 0)
+SettingsTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+SettingsTabBtn.Position = UDim2.new(2/4, 0, 0, 0)
 SettingsTabBtn.BackgroundTransparency = 1
 SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -517,6 +500,17 @@ SettingsTabBtn.Font = Enum.Font.GothamBold
 SettingsTabBtn.TextSize = 10
 SettingsTabBtn.ZIndex = 50
 SettingsTabBtn.Parent = TabContainer
+
+local AboutTabBtn = Instance.new("TextButton")
+AboutTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+AboutTabBtn.Position = UDim2.new(3/4, 0, 0, 0)
+AboutTabBtn.BackgroundTransparency = 1
+AboutTabBtn.Text = "ABOUT"
+AboutTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+AboutTabBtn.Font = Enum.Font.GothamBold
+AboutTabBtn.TextSize = 10
+AboutTabBtn.ZIndex = 50
+AboutTabBtn.Parent = TabContainer
 
 -- ============================================
 -- CHAT TAB
@@ -701,7 +695,7 @@ ImageMenuBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SERVERS TAB (Vercel API) — v6 MANUAL ONLY
+-- SERVERS TAB
 -- ============================================
 local ServersContentFrame = Instance.new("Frame", MainFrame)
 ServersContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -1059,7 +1053,7 @@ local function createServerItem(server, index)
 end
 
 -- ============================================
--- LOAD SERVERS (manual, dedup by server key)
+-- LOAD SERVERS
 -- ============================================
 local isFetching = false
 local refreshCooldownActive = false
@@ -1125,7 +1119,6 @@ local function loadServers()
             return
         end
 
-        -- Dedup: pakai map server key → entry terbaru
         local dedupMap = {}
         for _, srv in ipairs(result.servers) do
             local key = srv.server
@@ -1137,7 +1130,6 @@ local function loadServers()
             end
         end
 
-        -- Filter timeout + buang server sendiri
         local activeServers = {}
         local now = os.time()
         local selfName = "SecretChat_" .. game.JobId
@@ -1173,13 +1165,10 @@ local function loadServers()
     end)
 end
 
--- Tombol REFRESH = manual only
 RefreshBtn.Activated:Connect(function()
     if isFetching or refreshCooldownActive then return end
     loadServers()
 end)
-
-
 
 -- ============================================
 -- SETTINGS TAB
@@ -1194,120 +1183,28 @@ local SetTitle = Instance.new("TextLabel")
 SetTitle.Size = UDim2.new(1, -30, 0, 25)
 SetTitle.Position = UDim2.new(0, 15, 0, 12)
 SetTitle.BackgroundTransparency = 1
-SetTitle.Text = "CHAT AS (pilih nama pemain di server)"
+SetTitle.Text = "PENGATURAN"
 SetTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 SetTitle.Font = Enum.Font.GothamBold
 SetTitle.TextSize = 12
 SetTitle.TextXAlignment = Enum.TextXAlignment.Left
 SetTitle.Parent = SettingsContentFrame
 
-local DropdownBtn = Instance.new("TextButton")
-DropdownBtn.Size = UDim2.new(1, -30, 0, 34)
-DropdownBtn.Position = UDim2.new(0, 15, 0, 40)
-DropdownBtn.BackgroundColor3 = SecondaryBG
-DropdownBtn.Text = "  " .. ChatAsName .. "  ▼"
-DropdownBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-DropdownBtn.Font = Enum.Font.GothamBold
-DropdownBtn.TextSize = 12
-DropdownBtn.TextXAlignment = Enum.TextXAlignment.Left
-DropdownBtn.Parent = SettingsContentFrame
+local ChatIdentityLbl = Instance.new("TextLabel")
+ChatIdentityLbl.Size = UDim2.new(1, -30, 0, 18)
+ChatIdentityLbl.Position = UDim2.new(0, 15, 0, 42)
+ChatIdentityLbl.BackgroundTransparency = 1
+ChatIdentityLbl.Text = "Chat sebagai: " .. ChatAsName
+ChatIdentityLbl.TextColor3 = Color3.fromRGB(200, 200, 210)
+ChatIdentityLbl.Font = Enum.Font.Gotham
+ChatIdentityLbl.TextSize = 11
+ChatIdentityLbl.TextXAlignment = Enum.TextXAlignment.Left
+ChatIdentityLbl.Parent = SettingsContentFrame
 
-local DBCorner = Instance.new("UICorner")
-DBCorner.CornerRadius = UDim.new(0, 8)
-DBCorner.Parent = DropdownBtn
-
-local DBStroke = Instance.new("UIStroke")
-DBStroke.Thickness = 1.5
-DBStroke.Color = CurrentThemeColor
-DBStroke.Parent = DropdownBtn
-
-local DropdownList = Instance.new("ScrollingFrame")
-DropdownList.Size = UDim2.new(1, -30, 0, 90)
-DropdownList.Position = UDim2.new(0, 15, 0, 78)
-DropdownList.BackgroundColor3 = SecondaryBG
-DropdownList.BorderSizePixel = 0
-DropdownList.Visible = false
-DropdownList.ZIndex = 20
-DropdownList.CanvasSize = UDim2.new(0, 0, 0, 0)
-DropdownList.ScrollBarThickness = 3
-DropdownList.Parent = SettingsContentFrame
-
-local DLCorner = Instance.new("UICorner")
-DLCorner.CornerRadius = UDim.new(0, 8)
-DLCorner.Parent = DropdownList
-
-local DLStroke = Instance.new("UIStroke")
-DLStroke.Thickness = 1.5
-DLStroke.Color = CurrentThemeColor
-DLStroke.Parent = DropdownList
-
-local DLList = Instance.new("UIListLayout")
-DLList.SortOrder = Enum.SortOrder.LayoutOrder
-DLList.Padding = UDim.new(0, 2)
-DLList.Parent = DropdownList
-
-local function selectChatAs(name, id)
-    ChatAsName = name
-    SpoofUserId = id or UserId
-    DropdownBtn.Text = "  " .. name .. "  ▼"
-    DropdownList.Visible = false
-end
-
-local function rebuildDropdown()
-    for _, child in ipairs(DropdownList:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
-    end
-
-    refreshPlayerRegistry()
-
-    for _, entry in ipairs(Registry) do
-        local Item = Instance.new("TextButton")
-        Item.Size = UDim2.new(1, 0, 0, 26)
-        Item.BackgroundColor3 = SecondaryBG
-        Item.BackgroundTransparency = 1
-        Item.Text = "  " .. entry.Name
-        Item.TextColor3 = Color3.fromRGB(255, 255, 255)
-        Item.Font = Enum.Font.Gotham
-        Item.TextSize = 11
-        Item.TextXAlignment = Enum.TextXAlignment.Left
-        Item.ZIndex = 21
-        Item.Parent = DropdownList
-        Item.Activated:Connect(function()
-            selectChatAs(entry.Name, entry.Id)
-        end)
-    end
-
-    task.delay(0.1, function()
-        if DropdownList and DropdownList.Parent then
-            DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
-        end
-    end)
-end
-
-rebuildDropdown()
-
-DropdownBtn.Activated:Connect(function()
-    DropdownList.Visible = not DropdownList.Visible
-    if DropdownList.Visible then
-        rebuildDropdown()
-    end
-end)
-
-Players.PlayerAdded:Connect(function()
-    task.wait(0.5)
-    rebuildDropdown()
-end)
-Players.PlayerRemoving:Connect(function()
-    task.wait(0.3)
-    rebuildDropdown()
-end)
-
--- ============================================
--- RGB TOGGLE (di Settings)
--- ============================================
+-- RGB TOGGLE
 local RGBToggleBtn = Instance.new("TextButton")
 RGBToggleBtn.Size = UDim2.new(1, -30, 0, 32)
-RGBToggleBtn.Position = UDim2.new(0, 15, 0, 172)
+RGBToggleBtn.Position = UDim2.new(0, 15, 0, 75)
 RGBToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
 RGBToggleBtn.Text = "  RGB NAMA & BIO: OFF"
 RGBToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1339,83 +1236,165 @@ RGBToggleBtn.Activated:Connect(function()
     end
 end)
 
--- Manual input
-local ManualTitle = Instance.new("TextLabel")
-ManualTitle.Size = UDim2.new(1, -30, 0, 16)
-ManualTitle.Position = UDim2.new(0, 15, 0, 212)
-ManualTitle.BackgroundTransparency = 1
-ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
-ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
-ManualTitle.Font = Enum.Font.Gotham
-ManualTitle.TextSize = 10
-ManualTitle.TextXAlignment = Enum.TextXAlignment.Left
-ManualTitle.Parent = SettingsContentFrame
+local RPNameInfo = Instance.new("TextLabel")
+RPNameInfo.Size = UDim2.new(1, -30, 0, 18)
+RPNameInfo.Position = UDim2.new(0, 15, 0, 118)
+RPNameInfo.BackgroundTransparency = 1
+RPNameInfo.Text = "RP Name otomatis di-set saat script jalan."
+RPNameInfo.TextColor3 = Color3.fromRGB(150, 150, 160)
+RPNameInfo.Font = Enum.Font.Gotham
+RPNameInfo.TextSize = 10
+RPNameInfo.TextXAlignment = Enum.TextXAlignment.Left
+RPNameInfo.Parent = SettingsContentFrame
 
-local ManualName = Instance.new("TextBox")
-ManualName.Size = UDim2.new(0.7, -10, 0, 30)
-ManualName.Position = UDim2.new(0, 15, 0, 230)
-ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-ManualName.PlaceholderText = "Nama palsu..."
-ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-ManualName.Text = ""
-ManualName.TextColor3 = Color3.fromRGB(255, 255, 255)
-ManualName.Font = Enum.Font.Gotham
-ManualName.TextSize = 12
-ManualName.Parent = SettingsContentFrame
+-- ============================================
+-- ABOUT TAB
+-- ============================================
+local AboutContentFrame = Instance.new("Frame", MainFrame)
+AboutContentFrame.Size = UDim2.new(1, 0, 1, -45)
+AboutContentFrame.Position = UDim2.new(0, 0, 0, 45)
+AboutContentFrame.BackgroundTransparency = 1
+AboutContentFrame.Visible = false
 
-local MNCorner = Instance.new("UICorner")
-MNCorner.CornerRadius = UDim.new(0, 8)
-MNCorner.Parent = ManualName
+local AboutBox = Instance.new("Frame")
+AboutBox.Size = UDim2.new(1, -60, 0, 230)
+AboutBox.Position = UDim2.new(0, 30, 0.5, -115)
+AboutBox.BackgroundColor3 = SecondaryBG
+AboutBox.BorderSizePixel = 0
+AboutBox.Parent = AboutContentFrame
 
-local MNStroke = Instance.new("UIStroke")
-MNStroke.Thickness = 1.5
-MNStroke.Color = CurrentThemeColor
-MNStroke.Parent = ManualName
+local AB_Corner = Instance.new("UICorner")
+AB_Corner.CornerRadius = UDim.new(0, 12)
+AB_Corner.Parent = AboutBox
 
-local SaveManualBtn = Instance.new("TextButton")
-SaveManualBtn.Size = UDim2.new(0, 100, 0, 30)
-SaveManualBtn.Position = UDim2.new(1, -115, 0, 230)
-SaveManualBtn.BackgroundColor3 = CurrentThemeColor
-SaveManualBtn.Text = "Simpan"
-SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SaveManualBtn.Font = Enum.Font.GothamBold
-SaveManualBtn.TextSize = 12
-SaveManualBtn.Parent = SettingsContentFrame
+local AB_Stroke = Instance.new("UIStroke")
+AB_Stroke.Thickness = 2
+AB_Stroke.Color = CurrentThemeColor
+AB_Stroke.Parent = AboutBox
 
-local SMCorner = Instance.new("UICorner")
-SMCorner.CornerRadius = UDim.new(0, 8)
-SMCorner.Parent = SaveManualBtn
+local DevTitle = Instance.new("TextLabel")
+DevTitle.Size = UDim2.new(1, -20, 0, 18)
+DevTitle.Position = UDim2.new(0, 15, 0, 15)
+DevTitle.BackgroundTransparency = 1
+DevTitle.Text = "DEVELOPER"
+DevTitle.TextColor3 = Color3.fromRGB(150, 150, 160)
+DevTitle.Font = Enum.Font.GothamBold
+DevTitle.TextSize = 10
+DevTitle.TextXAlignment = Enum.TextXAlignment.Left
+DevTitle.Parent = AboutBox
 
-SaveManualBtn.Activated:Connect(function()
-    if ManualName.Text ~= "" then
-        selectChatAs(ManualName.Text, UserId)
-        ManualName.Text = ""
-    end
+local DevName = Instance.new("TextLabel")
+DevName.Size = UDim2.new(1, -20, 0, 30)
+DevName.Position = UDim2.new(0, 15, 0, 35)
+DevName.BackgroundTransparency = 1
+DevName.Text = DEV_USERNAME
+DevName.TextColor3 = CurrentThemeColor
+DevName.Font = Enum.Font.GothamBlack
+DevName.TextSize = 22
+DevName.TextXAlignment = Enum.TextXAlignment.Left
+DevName.Parent = AboutBox
+
+local FollowBtn = Instance.new("TextButton")
+FollowBtn.Size = UDim2.new(0, 150, 0, 32)
+FollowBtn.Position = UDim2.new(0, 15, 0, 75)
+FollowBtn.BackgroundColor3 = CurrentThemeColor
+FollowBtn.Text = "IKUTI (Follow)"
+FollowBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FollowBtn.Font = Enum.Font.GothamBold
+FollowBtn.TextSize = 11
+FollowBtn.Parent = AboutBox
+
+local FB_Corner = Instance.new("UICorner")
+FB_Corner.CornerRadius = UDim.new(0, 8)
+FB_Corner.Parent = FollowBtn
+
+local FollowStatus = Instance.new("TextLabel")
+FollowStatus.Size = UDim2.new(1, -20, 0, 18)
+FollowStatus.Position = UDim2.new(0, 15, 0, 112)
+FollowStatus.BackgroundTransparency = 1
+FollowStatus.Text = ""
+FollowStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
+FollowStatus.Font = Enum.Font.Gotham
+FollowStatus.TextSize = 10
+FollowStatus.TextXAlignment = Enum.TextXAlignment.Left
+FollowStatus.Parent = AboutBox
+
+FollowBtn.Activated:Connect(function()
+    FollowBtn.Text = "..."
+    FollowStatus.Text = ""
+    task.spawn(function()
+        local ok, err = pcall(function()
+            if not request_func then error("Executor tidak support HTTP") end
+            local res = request_func({
+                Url = "https://friends.roblox.com/v1/users/" .. tostring(DEV_USERID) .. "/follow",
+                Method = "POST",
+                Headers = {
+                    ["Content-Type"] = "application/json",
+                    ["Accept"] = "application/json",
+                },
+                Body = "{}",
+            })
+            if not res then error("No response") end
+            if res.StatusCode == 200 or res.StatusCode == 204 then
+                return true
+            else
+                error("HTTP " .. tostring(res.StatusCode))
+            end
+        end)
+        if ok then
+            FollowBtn.Text = "✓ Diikuti!"
+            FollowBtn.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
+            FollowStatus.Text = "Berhasil follow " .. DEV_USERNAME
+            FollowStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
+            task.delay(3, function()
+                if FollowBtn and FollowBtn.Parent then
+                    FollowBtn.Text = "IKUTI (Follow)"
+                    FollowBtn.BackgroundColor3 = CurrentThemeColor
+                end
+            end)
+        else
+            FollowBtn.Text = "❌ Gagal"
+            FollowBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
+            FollowStatus.Text = "Error: " .. tostring(err)
+            FollowStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
+            task.delay(3, function()
+                if FollowBtn and FollowBtn.Parent then
+                    FollowBtn.Text = "IKUTI (Follow)"
+                    FollowBtn.BackgroundColor3 = CurrentThemeColor
+                end
+            end)
+        end
+    end)
 end)
+
+local ThanksTitle = Instance.new("TextLabel")
+ThanksTitle.Size = UDim2.new(1, -20, 0, 18)
+ThanksTitle.Position = UDim2.new(0, 15, 0, 155)
+ThanksTitle.BackgroundTransparency = 1
+ThanksTitle.Text = "THANKS TO:"
+ThanksTitle.TextColor3 = Color3.fromRGB(150, 150, 160)
+ThanksTitle.Font = Enum.Font.GothamBold
+ThanksTitle.TextSize = 10
+ThanksTitle.TextXAlignment = Enum.TextXAlignment.Left
+ThanksTitle.Parent = AboutBox
+
+local ThanksName = Instance.new("TextLabel")
+ThanksName.Size = UDim2.new(1, -20, 0, 26)
+ThanksName.Position = UDim2.new(0, 15, 0, 175)
+ThanksName.BackgroundTransparency = 1
+ThanksName.Text = "Clara my love ♡"
+ThanksName.TextColor3 = CurrentThemeColor
+ThanksName.Font = Enum.Font.GothamBold
+ThanksName.TextSize = 16
+ThanksName.TextXAlignment = Enum.TextXAlignment.Left
+ThanksName.Parent = AboutBox
 
 -- ============================================
 -- OVERHEAD BUBBLE
 -- ============================================
 local function createOverheadBubble(displayName, text)
-    local targetPlayer = Players:FindFirstChild(displayName)
-    if not targetPlayer then
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if (plr.DisplayName or plr.Name) == displayName then
-                targetPlayer = plr
-                break
-            end
-        end
-    end
-
-    local head = nil
-    if targetPlayer and targetPlayer.Character then
-        head = targetPlayer.Character:FindFirstChild("Head")
-    end
-
-    if not head and displayName == ChatAsName and LocalPlayer.Character then
-        head = LocalPlayer.Character:FindFirstChild("Head")
-    end
-
+    if not LocalPlayer.Character then return end
+    local head = LocalPlayer.Character:FindFirstChild("Head")
     if not head then return end
 
     if head:FindFirstChild("RiserOverhead") then
@@ -1730,7 +1709,7 @@ sendMessage = function(message, isSystemMsg)
     if isSystemMsg then
         addMessageToUI(nil, message, nil, true, false)
     else
-        addMessageToUI(ChatAsName, message, SpoofUserId, false, false)
+        addMessageToUI(ChatAsName, message, ChatAvatarId, false, false)
     end
     TextBox.Text = ""
 
@@ -1738,7 +1717,7 @@ sendMessage = function(message, isSystemMsg)
         Sender = isSystemMsg and "SYSTEM" or ChatAsName,
         Text = message,
         Timestamp = os.time(),
-        UserId = isSystemMsg and 0 or SpoofUserId,
+        UserId = isSystemMsg and 0 or ChatAvatarId,
         IsSystem = isSystemMsg or false
     })
 
@@ -1763,14 +1742,17 @@ local function SwitchTab(tab)
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
+    AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
     SettingsContentFrame.Visible = (tab == "Settings")
+    AboutContentFrame.Visible = (tab == "About")
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
 ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
+AboutTabBtn.Activated:Connect(function() SwitchTab("About") end)
 
 SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
 TextBox.FocusLost:Connect(function(enterPressed)
@@ -1793,7 +1775,7 @@ local function startChatSystem()
         end
     end)
 
-    -- AUTO SET RP NAME (sekali, setelah 1 detik)
+    -- AUTO SET RP NAME (sekali)
     task.spawn(function()
         task.wait(1)
         pcall(function()
@@ -1803,7 +1785,7 @@ local function startChatSystem()
         end)
     end)
 
-    -- AUTO NYALAKAN RGB (setelah 1.5 detik)
+    -- AUTO NYALAKAN RGB
     task.spawn(function()
         task.wait(1.5)
         if not RGB_ACTIVE then
