@@ -1179,14 +1179,7 @@ RefreshBtn.Activated:Connect(function()
     loadServers()
 end)
 
--- Load pertama kali saat tab SERVERS pertama dibuka
-local firstServersOpen = true
-ServersTabBtn.Activated:Connect(function()
-    if firstServersOpen then
-        firstServersOpen = false
-        loadServers()
-    end
-end)
+
 
 -- ============================================
 -- SETTINGS TAB
