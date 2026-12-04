@@ -1,25 +1,3 @@
---[[
-    RISER CHAT — v7
-    By soq_lnx
-
-    - Splash: "RISER CHAT" (kotak tengah, double border)
-    - Tab: CHAT + SERVERS + SETTINGS + ABOUT
-    - Server list: fetch dari Vercel API — MANUAL via tombol REFRESH
-      → gak ada auto-refresh
-      → countdown display "REFRESH (30s)" setelah klik, tombol disable sampai 0
-      → dedup by server key (fix duplikat)
-      → filter timeout 5 menit, sort by last_ts
-    - Klik server = dialog konfirmasi dulu sebelum teleport
-    - Chat: kirim pakai nama sendiri (NO SPOOF)
-    - Penerima: overhead bubble nempel ke kepala sendiri
-    - Notif popup + auto-scroll
-    - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
-    - Toggle RGB nama & bio (di Settings) + auto nyala di awal
-    - Auto set RP Name saat script jalan
-    - Tab ABOUT: developer soq_lnx + tombol Follow (Roblox API) + thanks to Clara my love
-    - Tab ABOUT: TUTORIAL cara pakai fitur SERVERS
-    - Tombol ADD FRIEND di dialog konfirmasi server
-]]
 
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
