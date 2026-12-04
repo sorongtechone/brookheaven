@@ -1,5 +1,3 @@
-
-
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -107,7 +105,7 @@ local CurrentServerId = (game.JobId ~= "" and game.JobId) or "StudioLocalServer"
 local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.firebasedatabase.app/SecretChat_" .. CurrentServerId .. ".json"
 
 -- ============================================
--- CHAT IDENTITY (fixed — no spoof)
+-- CHAT IDENTITY
 -- ============================================
 local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
 local ChatAvatarId = LocalPlayer.UserId
@@ -261,6 +259,7 @@ SpStrokeInner.Parent = SplashOk
 -- ============================================
 if TargetGui:FindFirstChild("RiserChat") then TargetGui.RiserChat:Destroy() end
 if TargetGui:FindFirstChild("RiserChat_Notifs") then TargetGui.RiserChat_Notifs:Destroy() end
+if TargetGui:FindFirstChild("RiserChat_ActionMenu") then TargetGui.RiserChat_ActionMenu:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "RiserChat"
@@ -278,8 +277,18 @@ NotifGui.ResetOnSpawn = false
 NotifGui.IgnoreGuiInset = true
 NotifGui.DisplayOrder = 60
 
+-- ScreenGui TERPISAH untuk ActionMenu — DisplayOrder 100 = paling atas
+local ActionGui = Instance.new("ScreenGui")
+ActionGui.Name = "RiserChat_ActionMenu"
+ActionGui.Parent = TargetGui
+ActionGui.ResetOnSpawn = false
+ActionGui.IgnoreGuiInset = true
+ActionGui.DisplayOrder = 100
+ActionGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ActionGui.Enabled = true
+
 -- ============================================
--- ACTION MENU (Reply / Copy) — DIPERBAIKI
+-- ACTION MENU (Reply / Copy) — di GUI terpisah
 -- ============================================
 local ActionMenu = Instance.new("Frame")
 ActionMenu.Name = "ActionMenu"
@@ -289,8 +298,8 @@ ActionMenu.BackgroundTransparency = 0
 ActionMenu.BorderSizePixel = 0
 ActionMenu.Visible = false
 ActionMenu.Active = true
-ActionMenu.ZIndex = 500
-ActionMenu.Parent = ScreenGui
+ActionMenu.ZIndex = 10
+ActionMenu.Parent = ActionGui
 
 local AMCorner = Instance.new("UICorner")
 AMCorner.CornerRadius = UDim.new(0, 8)
@@ -306,12 +315,12 @@ ReplyBtn.Size = UDim2.new(1, 0, 0, 36)
 ReplyBtn.Position = UDim2.new(0, 0, 0, 3)
 ReplyBtn.BackgroundTransparency = 0.95
 ReplyBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-ReplyBtn.Text = "↩  Balas"
+ReplyBtn.Text = "Reply  Balas"
 ReplyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ReplyBtn.Font = Enum.Font.GothamBold
 ReplyBtn.TextSize = 11
 ReplyBtn.TextXAlignment = Enum.TextXAlignment.Left
-ReplyBtn.ZIndex = 501
+ReplyBtn.ZIndex = 11
 ReplyBtn.Active = true
 ReplyBtn.AutoButtonColor = true
 ReplyBtn.Parent = ActionMenu
@@ -325,12 +334,12 @@ CopyBtn.Size = UDim2.new(1, 0, 0, 36)
 CopyBtn.Position = UDim2.new(0, 0, 0, 39)
 CopyBtn.BackgroundTransparency = 0.95
 CopyBtn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-CopyBtn.Text = "📋  Copy"
+CopyBtn.Text = "Copy"
 CopyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CopyBtn.Font = Enum.Font.GothamBold
 CopyBtn.TextSize = 11
 CopyBtn.TextXAlignment = Enum.TextXAlignment.Left
-CopyBtn.ZIndex = 501
+CopyBtn.ZIndex = 11
 CopyBtn.Active = true
 CopyBtn.AutoButtonColor = true
 CopyBtn.Parent = ActionMenu
@@ -344,7 +353,7 @@ AMDivider.Size = UDim2.new(1, -16, 0, 1)
 AMDivider.Position = UDim2.new(0, 8, 0, 38)
 AMDivider.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
 AMDivider.BorderSizePixel = 0
-AMDivider.ZIndex = 501
+AMDivider.ZIndex = 11
 AMDivider.Parent = ActionMenu
 
 -- ============================================
@@ -642,7 +651,7 @@ StickerScroller.Parent = StickerPanel
 
 local StickerLayout = Instance.new("UIGridLayout")
 StickerLayout.CellSize = UDim2.new(0, 85, 0, 85)
-StickerLayout.CellPadding = UDim.new(0, 15, 0, 15)
+StickerLayout.CellPadding = UDim2.new(0, 15, 0, 15)
 StickerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 StickerLayout.Parent = StickerScroller
 
@@ -926,7 +935,7 @@ local CB_AddFriend = Instance.new("TextButton")
 CB_AddFriend.Size = UDim2.new(0, 140, 0, 28)
 CB_AddFriend.Position = UDim2.new(0, 15, 1, -78)
 CB_AddFriend.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
-CB_AddFriend.Text = "➕ ADD FRIEND"
+CB_AddFriend.Text = "+ ADD FRIEND"
 CB_AddFriend.TextColor3 = Color3.fromRGB(255, 255, 255)
 CB_AddFriend.Font = Enum.Font.GothamBold
 CB_AddFriend.TextSize = 10
@@ -989,7 +998,7 @@ local function showConfirmDialog(jobId, infoText, onlineNames, onlineIds)
     local namesStr = table.concat(onlineNames or {}, ", ")
     if #namesStr > 60 then namesStr = string.sub(namesStr, 1, 57) .. "..." end
     if namesStr == "" then namesStr = "(tidak ada user Riser di server ini)" end
-    CB_OnlineList.Text = "👤 " .. namesStr
+    CB_OnlineList.Text = "User: " .. namesStr
     CB_AddFriend.Visible = (#pendingAddFriendIds > 0)
     ConfirmBox.Size = UDim2.new(0, 300, 0, 170)
     ConfirmBox.Position = UDim2.new(0.5, -150, 0.5, -85)
@@ -1032,14 +1041,14 @@ CB_Yes.Activated:Connect(function()
     local jid = pendingJoinJobId
     hideConfirmDialog()
     if not jid then return end
-    SrvStatus.Text = "⏳ Teleport ke " .. string.sub(jid, 1, 8) .. "..."
+    SrvStatus.Text = "Teleport ke " .. string.sub(jid, 1, 8) .. "..."
     SrvStatus.TextColor3 = CurrentThemeColor
     task.spawn(function()
         local ok, err = pcall(function()
             TeleportService:TeleportToPlaceInstance(game.PlaceId, jid, LocalPlayer)
         end)
         if not ok then
-            SrvStatus.Text = "❌ Teleport gagal: " .. tostring(err)
+            SrvStatus.Text = "Teleport gagal: " .. tostring(err)
             SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
         end
     end)
@@ -1066,15 +1075,15 @@ CB_AddFriend.Activated:Connect(function()
             end)
         end
         if successCount > 0 then
-            CB_AddFriend.Text = "✓ Terkirim (" .. successCount .. ")"
+            CB_AddFriend.Text = "Terkirim (" .. successCount .. ")"
             CB_AddFriend.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
         else
-            CB_AddFriend.Text = "❌ Gagal"
+            CB_AddFriend.Text = "Gagal"
             CB_AddFriend.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
         end
         task.delay(2, function()
             if CB_AddFriend and CB_AddFriend.Parent then
-                CB_AddFriend.Text = "➕ ADD FRIEND"
+                CB_AddFriend.Text = "+ ADD FRIEND"
                 CB_AddFriend.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
             end
         end)
@@ -1156,7 +1165,7 @@ local function createServerItem(server, index)
     OnlineLbl.Size = UDim2.new(0, 90, 0, 16)
     OnlineLbl.Position = UDim2.new(1, -98, 0, 4)
     OnlineLbl.BackgroundTransparency = 1
-    OnlineLbl.Text = "👥 " .. onlineCount .. " online"
+    OnlineLbl.Text = onlineCount .. " online"
     OnlineLbl.TextColor3 = onlineCount > 0 and Color3.fromRGB(180, 220, 180) or Color3.fromRGB(150, 150, 160)
     OnlineLbl.Font = Enum.Font.GothamBold
     OnlineLbl.TextSize = 10
@@ -1187,7 +1196,7 @@ local function createServerItem(server, index)
     NamesLbl.BackgroundTransparency = 1
     local namesStr = table.concat(onlineNames, ", ")
     if #namesStr > 40 then namesStr = string.sub(namesStr, 1, 37) .. "..." end
-    NamesLbl.Text = namesStr ~= "" and ("👤 " .. namesStr) or "👤 (kosong)"
+    NamesLbl.Text = namesStr ~= "" and ("User: " .. namesStr) or "User: (kosong)"
     NamesLbl.TextColor3 = Color3.fromRGB(140, 180, 220)
     NamesLbl.Font = Enum.Font.Gotham
     NamesLbl.TextSize = 9
@@ -1198,7 +1207,7 @@ local function createServerItem(server, index)
     TimeLbl.Size = UDim2.new(0, 80, 0, 14)
     TimeLbl.Position = UDim2.new(1, -88, 0, 38)
     TimeLbl.BackgroundTransparency = 1
-    TimeLbl.Text = formatTimestamp(lastTs) .. (isStale and " ⚠" or "")
+    TimeLbl.Text = formatTimestamp(lastTs) .. (isStale and " !" or "")
     TimeLbl.TextColor3 = isStale and Color3.fromRGB(255, 120, 120) or Color3.fromRGB(150, 150, 160)
     TimeLbl.Font = Enum.Font.Gotham
     TimeLbl.TextSize = 9
@@ -1206,9 +1215,9 @@ local function createServerItem(server, index)
     TimeLbl.Parent = Item
 
     Item.Activated:Connect(function()
-        local info = onlineCount .. " online • last " .. formatTimestamp(lastTs)
+        local info = onlineCount .. " online - last " .. formatTimestamp(lastTs)
         if isStale then
-            info = info .. "\n⚠ Server dekat timeout (>5 menit)"
+            info = info .. "\n(!) Server dekat timeout (>5 menit)"
         end
         showConfirmDialog(jobId, info, onlineNames, onlineIds)
     end)
@@ -1250,7 +1259,7 @@ local function startLoadingTimer()
             loadingTimer = loadingTimer + 1
             setRefreshButtonState()
             if isFetching then
-                SrvStatus.Text = "⏳ Mengambil daftar server... (" .. loadingTimer .. "s)"
+                SrvStatus.Text = "Mengambil daftar server... (" .. loadingTimer .. "s)"
                 SrvStatus.TextColor3 = Color3.fromRGB(255, 200, 100)
             end
         end
@@ -1289,7 +1298,7 @@ local function loadServers()
     for _, child in ipairs(SrvScroller:GetChildren()) do
         if child:IsA("TextButton") then child:Destroy() end
     end
-    SrvStatus.Text = "⏳ Mengambil daftar server... (0s)"
+    SrvStatus.Text = "Mengambil daftar server... (0s)"
     SrvStatus.TextColor3 = Color3.fromRGB(255, 200, 100)
 
     task.spawn(function()
@@ -1305,7 +1314,7 @@ local function loadServers()
         stopLoadingTimer()
 
         if not ok or not result or not result.servers then
-            SrvStatus.Text = "❌ Gagal load: " .. tostring(result)
+            SrvStatus.Text = "Gagal load: " .. tostring(result)
             SrvStatus.TextColor3 = Color3.fromRGB(255, 80, 80)
             setRefreshButtonState()
             return
@@ -1348,7 +1357,7 @@ local function loadServers()
             SrvStatus.Text = "Tidak ada server aktif (semua >5 menit atau kosong)"
             SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
         else
-            SrvStatus.Text = "✅ " .. #activeServers .. " server aktif • klik untuk join"
+            SrvStatus.Text = #activeServers .. " server aktif - klik untuk join"
             SrvStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
         end
 
@@ -1393,7 +1402,6 @@ ChatIdentityLbl.TextSize = 11
 ChatIdentityLbl.TextXAlignment = Enum.TextXAlignment.Left
 ChatIdentityLbl.Parent = SettingsContentFrame
 
--- RGB TOGGLE
 local RGBToggleBtn = Instance.new("TextButton")
 RGBToggleBtn.Size = UDim2.new(1, -30, 0, 32)
 RGBToggleBtn.Position = UDim2.new(0, 15, 0, 75)
@@ -1440,7 +1448,7 @@ RPNameInfo.TextXAlignment = Enum.TextXAlignment.Left
 RPNameInfo.Parent = SettingsContentFrame
 
 -- ============================================
--- ABOUT TAB (dengan "Developed for Clara")
+-- ABOUT TAB
 -- ============================================
 local AboutContentFrame = Instance.new("Frame", MainFrame)
 AboutContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -1498,7 +1506,7 @@ local DevForClara = Instance.new("TextLabel")
 DevForClara.Size = UDim2.new(1, -20, 0, 16)
 DevForClara.Position = UDim2.new(0, 15, 0, 58)
 DevForClara.BackgroundTransparency = 1
-DevForClara.Text = "Developed for Clara 💖"
+DevForClara.Text = "Developed for Clara <3"
 DevForClara.TextColor3 = Color3.fromRGB(255, 180, 220)
 DevForClara.Font = Enum.Font.GothamMedium
 DevForClara.TextSize = 11
@@ -1553,7 +1561,7 @@ FollowBtn.Activated:Connect(function()
             end
         end)
         if ok then
-            FollowBtn.Text = "✓ Diikuti!"
+            FollowBtn.Text = "Diikuti!"
             FollowBtn.BackgroundColor3 = Color3.fromRGB(40, 160, 80)
             FollowStatus.Text = "Berhasil follow " .. DEV_USERNAME
             FollowStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
@@ -1564,7 +1572,7 @@ FollowBtn.Activated:Connect(function()
                 end
             end)
         else
-            FollowBtn.Text = "❌ Gagal"
+            FollowBtn.Text = "Gagal"
             FollowBtn.BackgroundColor3 = Color3.fromRGB(160, 40, 40)
             FollowStatus.Text = "Error: " .. tostring(err)
             FollowStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
@@ -1578,7 +1586,6 @@ FollowBtn.Activated:Connect(function()
     end)
 end)
 
--- TUTORIAL BOX (versi ringkas)
 local TutorialBox = Instance.new("Frame")
 TutorialBox.Size = UDim2.new(1, -60, 0, 240)
 TutorialBox.Position = UDim2.new(0, 30, 0, 170)
@@ -1599,7 +1606,7 @@ local TutorialTitle = Instance.new("TextLabel")
 TutorialTitle.Size = UDim2.new(1, -20, 0, 22)
 TutorialTitle.Position = UDim2.new(0, 15, 0, 10)
 TutorialTitle.BackgroundTransparency = 1
-TutorialTitle.Text = "📖 CARA PAKAI"
+TutorialTitle.Text = "CARA PAKAI"
 TutorialTitle.TextColor3 = Color3.fromRGB(100, 200, 255)
 TutorialTitle.Font = Enum.Font.GothamBold
 TutorialTitle.TextSize = 12
@@ -1610,15 +1617,15 @@ local TutorialText = Instance.new("TextLabel")
 TutorialText.Size = UDim2.new(1, -20, 0, 200)
 TutorialText.Position = UDim2.new(0, 15, 0, 36)
 TutorialText.BackgroundTransparency = 1
-TutorialText.Text = "💬 CHAT\n"
+TutorialText.Text = "CHAT\n"
     .. "• Ketik pesan di kolom bawah, tekan ↑ untuk kirim.\n"
-    .. "• Klik pesan orang → menu Balas / Copy.\n"
+    .. "• Klik pesan orang -> menu Balas / Copy.\n"
     .. "• Balas = isi otomatis nama + 10 huruf chat.\n"
     .. "• Copy = salin isi chat (tanpa nama).\n"
-    .. "• 📁 = pilih stiker.\n\n"
-    .. "🌐 SERVERS\n"
+    .. "• Folder = pilih stiker.\n\n"
+    .. "SERVERS\n"
     .. "• Klik REFRESH, tunggu timer loading selesai.\n"
-    .. "• Klik server → konfirmasi → JOIN SEKARANG.\n"
+    .. "• Klik server -> konfirmasi -> JOIN SEKARANG.\n"
     .. "• Cooldown refresh 30 detik."
 TutorialText.TextColor3 = Color3.fromRGB(230, 230, 240)
 TutorialText.Font = Enum.Font.Gotham
@@ -1835,7 +1842,6 @@ local function showActionMenu(senderName, messageText, isImage)
 
     ActionMenu.Position = UDim2.new(0, x, 0, y)
     ActionMenu.Visible = true
-    ActionMenu.ZIndex = 500
 end
 
 -- Close menu saat klik di luar
@@ -1911,7 +1917,6 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         Label.Text = text
         Label.Parent = MsgFrame
     else
-        -- KUNCI PERBAIKAN: beri area klik penuh pada MsgFrame
         MsgFrame.BackgroundTransparency = 0.99
         MsgFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         MsgFrame.Active = true
@@ -1927,7 +1932,6 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         Label.Parent = MsgFrame
         Label.Text = '<font color="#FFFFFF"><b>' .. sender .. '</b></font>:'
 
-        -- Event klik pesan → buka action menu
         MsgFrame.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
                 showActionMenu(sender, text, isImageText(text))
@@ -2026,9 +2030,9 @@ CopyBtn.Activated:Connect(function()
     local success = copyToClipboard(copyText)
     hideActionMenu()
     if success then
-        addMessageToUI(nil, "📋 Teks berhasil di-copy ke clipboard!", nil, true, false)
+        addMessageToUI(nil, "Teks berhasil di-copy ke clipboard!", nil, true, false)
     else
-        addMessageToUI(nil, "❌ Gagal copy (executor tidak support clipboard)", nil, true, false)
+        addMessageToUI(nil, "Gagal copy (executor tidak support clipboard)", nil, true, false)
     end
 end)
 
@@ -2040,7 +2044,7 @@ sendMessage = function(message, isSystemMsg)
 
     if not isSystemMsg then
         if (tick() - LastMessageTime) < MESSAGE_COOLDOWN then
-            addMessageToUI(nil, "⚠️ Slow down! Anti-spam aktif.", nil, true, false)
+            addMessageToUI(nil, "Slow down! Anti-spam aktif.", nil, true, false)
             return
         end
         LastMessageTime = tick()
@@ -2132,7 +2136,6 @@ local function startChatSystem()
         end
     end)
 
-    -- AUTO SET RP NAME
     task.spawn(function()
         task.wait(1)
         pcall(function()
@@ -2142,7 +2145,6 @@ local function startChatSystem()
         end)
     end)
 
-    -- AUTO NYALAKAN RGB
     task.spawn(function()
         task.wait(1.5)
         if not RGB_ACTIVE then
