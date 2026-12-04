@@ -1,7 +1,13 @@
 --[[
-    RISER CHAT v8.1
+    RISER CHAT v8.2
     By soq_lnx
     Developed for Clara
+
+    CHANGELOG v8.2:
+    - Handler ReplyInline TIDAK lagi memanggil CaptureFocus
+      (fokus input tidak dipaksa, user tap sendiri kalau mau lanjut)
+    - ActionRow disembunyikan dulu, baru TextBox.Text di-set
+    - CursorPosition di-set ke akhir teks setelah TextBox.Text diisi
 
     CHANGELOG v8.1:
     - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
@@ -252,7 +258,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.1"
+SplashSub.Text = "VERSION v8.2"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -674,7 +680,7 @@ task.delay(0.1, function()
     StickerScroller.CanvasSize = UDim2.new(0, 0, 0, StickerLayout.AbsoluteContentSize.Y + 15)
 end)
 
--- INPUT BAR (v8.1: properti Active/ZIndex dipertegas)
+-- INPUT BAR
 local InputBar = Instance.new("Frame")
 InputBar.Size = UDim2.new(1, -30, 0, 42)
 InputBar.Position = UDim2.new(0, 15, 1, -52)
@@ -1779,7 +1785,7 @@ UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 end)
 
 -- ============================================
--- MESSAGE UI (dengan inline action buttons)
+-- MESSAGE UI
 -- ============================================
 local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
     sender = (sender and sender ~= "") and sender or "User"
@@ -1841,13 +1847,11 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         MsgFrame.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         MsgFrame.Active = true
 
-        -- Layout vertikal untuk konten pesan + baris tombol aksi
         local MsgLayout = Instance.new("UIListLayout")
         MsgLayout.SortOrder = Enum.SortOrder.LayoutOrder
         MsgLayout.Padding = UDim.new(0, 0)
         MsgLayout.Parent = MsgFrame
 
-        -- Baris 1: nama pengirim
         local Label = Instance.new("TextLabel")
         Label.LayoutOrder = 1
         Label.Size = UDim2.new(1, 0, 0, 16)
@@ -1860,7 +1864,6 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         Label.Parent = MsgFrame
         Label.Text = '<font color="#FFFFFF"><b>' .. sender .. '</b></font>:'
 
-        -- Baris 2: isi pesan (teks atau gambar)
         if isImageText(text) then
             local Img = Instance.new("ImageLabel")
             Img.LayoutOrder = 2
@@ -1887,7 +1890,6 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             TB.Parent = MsgFrame
         end
 
-        -- Baris 3: container tombol aksi (hidden default)
         local ActionRow = Instance.new("Frame")
         ActionRow.Name = "ActionRow"
         ActionRow.LayoutOrder = 3
@@ -1924,7 +1926,6 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         CIC.CornerRadius = UDim.new(0, 5)
         CIC.Parent = CopyInline
 
-        -- Toggle tombol saat pesan di-klik
         MsgFrame.InputBegan:Connect(function(input)
             if input.UserInputType == Enum.UserInputType.MouseButton1
                or input.UserInputType == Enum.UserInputType.Touch then
@@ -1934,7 +1935,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             end
         end)
 
-        -- Handler Balas (v8.1: urutan fix + wait sebelum CaptureFocus)
+        -- HANDLER BALAS (v8.2): tanpa CaptureFocus
         ReplyInline.Activated:Connect(function()
             local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
             local preview10 = string.sub(replyText, 1, 10)
@@ -1944,15 +1945,8 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
 
             TextBox.Text = "(" .. sender .. ":" .. preview10 .. ")balasan:"
             TextBox.CursorPosition = #TextBox.Text + 1
-
-            task.wait(0.05)
-
-            if TextBox and TextBox.Parent then
-                TextBox:CaptureFocus()
-            end
         end)
 
-        -- Handler Copy
         CopyInline.Activated:Connect(function()
             local copyText = isImageText(text) and text or stripTags(text)
             local ok = copyToClipboard(copyText)
