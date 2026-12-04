@@ -1,3 +1,29 @@
+--[[
+    ============================================================
+    RISER CHAT — VERSION v7
+    Developed for Clara 💖
+    By soq_lnx
+    ============================================================
+    
+    UPDATE LOG:
+    - ✅ Fitur Balas (Reply): klik chat → menu Balas → isi otomatis
+         "nama_user: 10hurufpertama..." ke TextBox + fokus
+    - ✅ Fitur Copy: klik chat → menu Copy → salin ISI TEKS saja
+         ke clipboard (tanpa "nama: " di depan)
+    - ✅ Action Menu diperbaiki: MsgFrame diberi area klik penuh
+         (BackgroundTransparency = 0.99) agar seluruh area pesan
+         bisa diklik, bukan cuma teksnya
+    - ✅ Tombol Balas/Copy punya area klik penuh (bg transparan 0.95)
+    - ✅ ZIndex dinaikkan (500) + ScreenGui.DisplayOrder = 50
+         agar ActionMenu tidak tertutup elemen lain
+    - ✅ "Developed for Clara" ditampilkan di Splash + tab ABOUT
+    - ✅ Timer loading server (LOADING (Xs)) saat refresh
+    - ✅ Tutorial di tab ABOUT diringkas & dirapikan
+    - ❌ Badge PRIVAT/PUBLIK DIHAPUS — karena tidak akurat
+         (sering muncul PUBLIK tapi tidak bisa join)
+    ============================================================
+--]]
+
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -640,7 +666,7 @@ StickerScroller.Parent = StickerPanel
 
 local StickerLayout = Instance.new("UIGridLayout")
 StickerLayout.CellSize = UDim2.new(0, 85, 0, 85)
-StickerLayout.CellPadding = UDim2.new(0, 15, 0, 15)
+StickerLayout.CellPadding = UDim.new(0, 15, 0, 15)
 StickerLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 StickerLayout.Parent = StickerScroller
 
@@ -1101,6 +1127,9 @@ local function isImageText(s)
     return (string.find(s, "rbxassetid://") or string.find(s, "rbxthumb://") or string.find(s, "roblox.com/asset")) ~= nil
 end
 
+-- ============================================
+-- SERVER ITEM (TANPA BADGE PRIVAT/PUBLIK)
+-- ============================================
 local function createServerItem(server, index)
     local rawJobId = server.server
     if not rawJobId then return end
@@ -1110,7 +1139,6 @@ local function createServerItem(server, index)
     local onlineCount = server.online_count or 0
     local onlineNames = server.online_names or {}
     local onlineIds = server.online_ids or {}
-    local isPrivate = server.is_private or server.private or false
 
     local lastSender = server.last_sender or "?"
     local lastChat = server.last_chat or ""
@@ -1138,30 +1166,15 @@ local function createServerItem(server, index)
     IStroke.Parent = Item
 
     local JobLbl = Instance.new("TextLabel")
-    JobLbl.Size = UDim2.new(1, -160, 0, 16)
+    JobLbl.Size = UDim2.new(1, -100, 0, 16)
     JobLbl.Position = UDim2.new(0, 8, 0, 4)
     JobLbl.BackgroundTransparency = 1
-    JobLbl.Text = string.sub(jobId, 1, 18) .. "..."
+    JobLbl.Text = string.sub(jobId, 1, 22) .. "..."
     JobLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
     JobLbl.Font = Enum.Font.Code
     JobLbl.TextSize = 11
     JobLbl.TextXAlignment = Enum.TextXAlignment.Left
     JobLbl.Parent = Item
-
-    local PrivacyBadge = Instance.new("TextLabel")
-    PrivacyBadge.Size = UDim2.new(0, 65, 0, 14)
-    PrivacyBadge.Position = UDim2.new(0, 8, 0, 22)
-    PrivacyBadge.BackgroundColor3 = isPrivate and Color3.fromRGB(180, 60, 60) or Color3.fromRGB(40, 140, 80)
-    PrivacyBadge.Text = isPrivate and "🔒 PRIVAT" or "🌐 PUBLIK"
-    PrivacyBadge.TextColor3 = Color3.fromRGB(255, 255, 255)
-    PrivacyBadge.Font = Enum.Font.GothamBold
-    PrivacyBadge.TextSize = 8
-    PrivacyBadge.ZIndex = 2
-    PrivacyBadge.Parent = Item
-
-    local PBCorner = Instance.new("UICorner")
-    PBCorner.CornerRadius = UDim.new(0, 4)
-    PBCorner.Parent = PrivacyBadge
 
     local OnlineLbl = Instance.new("TextLabel")
     OnlineLbl.Size = UDim2.new(0, 90, 0, 16)
@@ -1176,7 +1189,7 @@ local function createServerItem(server, index)
 
     local PreviewLbl = Instance.new("TextLabel")
     PreviewLbl.Size = UDim2.new(1, -16, 0, 14)
-    PreviewLbl.Position = UDim2.new(0, 8, 0, 40)
+    PreviewLbl.Position = UDim2.new(0, 8, 0, 22)
     PreviewLbl.BackgroundTransparency = 1
     local previewText
     if isImageText(lastChat) then
@@ -1184,7 +1197,7 @@ local function createServerItem(server, index)
     else
         previewText = lastSender .. ": " .. stripTags(lastChat)
     end
-    if #previewText > 55 then previewText = string.sub(previewText, 1, 52) .. "..." end
+    if #previewText > 60 then previewText = string.sub(previewText, 1, 57) .. "..." end
     PreviewLbl.Text = previewText
     PreviewLbl.TextColor3 = Color3.fromRGB(200, 200, 210)
     PreviewLbl.Font = Enum.Font.Gotham
@@ -1193,11 +1206,11 @@ local function createServerItem(server, index)
     PreviewLbl.Parent = Item
 
     local NamesLbl = Instance.new("TextLabel")
-    NamesLbl.Size = UDim2.new(1, -150, 0, 14)
-    NamesLbl.Position = UDim2.new(0, 80, 0, 22)
+    NamesLbl.Size = UDim2.new(1, -90, 0, 14)
+    NamesLbl.Position = UDim2.new(0, 8, 0, 38)
     NamesLbl.BackgroundTransparency = 1
     local namesStr = table.concat(onlineNames, ", ")
-    if #namesStr > 35 then namesStr = string.sub(namesStr, 1, 32) .. "..." end
+    if #namesStr > 40 then namesStr = string.sub(namesStr, 1, 37) .. "..." end
     NamesLbl.Text = namesStr ~= "" and ("👤 " .. namesStr) or "👤 (kosong)"
     NamesLbl.TextColor3 = Color3.fromRGB(140, 180, 220)
     NamesLbl.Font = Enum.Font.Gotham
@@ -1207,7 +1220,7 @@ local function createServerItem(server, index)
 
     local TimeLbl = Instance.new("TextLabel")
     TimeLbl.Size = UDim2.new(0, 80, 0, 14)
-    TimeLbl.Position = UDim2.new(1, -88, 0, 22)
+    TimeLbl.Position = UDim2.new(1, -88, 0, 38)
     TimeLbl.BackgroundTransparency = 1
     TimeLbl.Text = formatTimestamp(lastTs) .. (isStale and " ⚠" or "")
     TimeLbl.TextColor3 = isStale and Color3.fromRGB(255, 120, 120) or Color3.fromRGB(150, 150, 160)
@@ -1218,11 +1231,6 @@ local function createServerItem(server, index)
 
     Item.Activated:Connect(function()
         local info = onlineCount .. " online • last " .. formatTimestamp(lastTs)
-        if isPrivate then
-            info = info .. "\n🔒 Server PRIVAT"
-        else
-            info = info .. "\n🌐 Server PUBLIK"
-        end
         if isStale then
             info = info .. "\n⚠ Server dekat timeout (>5 menit)"
         end
@@ -1594,7 +1602,7 @@ FollowBtn.Activated:Connect(function()
     end)
 end)
 
--- TUTORIAL BOX
+-- TUTORIAL BOX (versi ringkas)
 local TutorialBox = Instance.new("Frame")
 TutorialBox.Size = UDim2.new(1, -60, 0, 240)
 TutorialBox.Position = UDim2.new(0, 30, 0, 170)
@@ -1634,7 +1642,6 @@ TutorialText.Text = "💬 CHAT\n"
     .. "• 📁 = pilih stiker.\n\n"
     .. "🌐 SERVERS\n"
     .. "• Klik REFRESH, tunggu timer loading selesai.\n"
-    .. "• Server tampil dengan badge 🔒 PRIVAT / 🌐 PUBLIK.\n"
     .. "• Klik server → konfirmasi → JOIN SEKARANG.\n"
     .. "• Cooldown refresh 30 detik."
 TutorialText.TextColor3 = Color3.fromRGB(230, 230, 240)
