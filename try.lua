@@ -50,9 +50,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 
 local LocalPlayer = Players.LocalPlayer
+if not LocalPlayer then
+    repeat task.wait() until Players.LocalPlayer
+    LocalPlayer = Players.LocalPlayer
+end
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local UserId = LocalPlayer.UserId
 local ScriptStartTime = os.time()
+
 
 local TargetGui = CoreGui
 if not pcall(function() return CoreGui.Name end) then
