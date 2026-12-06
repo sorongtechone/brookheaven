@@ -1,7 +1,15 @@
 --[[
-    RISER CHAT v8.2
+    RISER CHAT v8.3
     By soq_lnx
     Developed for Clara
+
+    CHANGELOG v8.3:
+    - FIX: Overhead bubble sekarang menempel di kepala PENGIRIM pesan,
+      bukan selalu di kepala LocalPlayer (penyebab bubble numpuk di diri sendiri)
+    - Tambah findCharacterByUserId() untuk cari karakter berdasarkan UserId
+    - createOverheadBubble() sekarang menerima parameter userId
+    - addMessageToUI() meneruskan avatarId (UserId) ke createOverheadBubble()
+    - Bubble hanya muncul jika pengirim ada di server yang sama
 
     CHANGELOG v8.2:
     - Handler ReplyInline TIDAK memanggil CaptureFocus
@@ -10,16 +18,13 @@
 
     CHANGELOG v8.1:
     - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
-      agar fokus input lebih stabil dan tidak "ketutup" elemen lain
-    - TextBox.ClearTextOnFocus = false (teks balasan tidak hilang saat tap)
-    - Handler ReplyInline diperbaiki: ActionRow disembunyikan DULU,
-      baru set TextBox, wait 0.05, lalu CaptureFocus (lebih reliable)
+    - TextBox.ClearTextOnFocus = false
+    - Handler ReplyInline diperbaiki
 
     CHANGELOG v8:
     - Action Menu terpisah DIHAPUS
     - Tombol Balas / Copy sekarang INLINE di bawah setiap pesan chat
     - Klik pesan untuk toggle tampil/sembunyi tombol aksi
-    - Tidak perlu deteksi klik di luar, tidak perlu positioning manual
 
     CHANGELOG v7:
     - Splash screen, tab Chat/Servers/Settings/About
@@ -257,7 +262,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.2"
+SplashSub.Text = "VERSION v8.3"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -1609,13 +1614,29 @@ task.delay(0.2, function()
 end)
 
 -- ============================================
--- OVERHEAD BUBBLE
+-- OVERHEAD BUBBLE (v8.3 — FIX: menempel di kepala pengirim)
 -- ============================================
-local function createOverheadBubble(displayName, text)
-    if not LocalPlayer.Character then return end
-    local head = LocalPlayer.Character:FindFirstChild("Head")
+local function findCharacterByUserId(userId)
+    if not userId or userId == 0 then return nil end
+    if userId == LocalPlayer.UserId then
+        return LocalPlayer.Character
+    end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.UserId == userId then
+            return plr.Character
+        end
+    end
+    return nil
+end
+
+local function createOverheadBubble(displayName, text, userId)
+    -- Cari karakter PENGIRIM, bukan selalu LocalPlayer
+    local char = findCharacterByUserId(userId)
+    if not char then return end
+    local head = char:FindFirstChild("Head")
     if not head then return end
 
+    -- Hapus bubble lama di kepala pengirim (biar tidak dobel)
     if head:FindFirstChild("RiserOverhead") then
         head.RiserOverhead:Destroy()
     end
@@ -1816,8 +1837,9 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         MACorner.Parent = MiniAvatar
     end
 
+    -- v8.3: bubble menempel di kepala PENGIRIM (pakai avatarId = UserId)
     if not isSystem then
-        createOverheadBubble(sender, text)
+        createOverheadBubble(sender, text, avatarId)
     end
 
     if showNotif and not isSystem then
