@@ -1,11 +1,16 @@
 --[[
-    RISER CHAT v8.3
+    RISER CHAT v8.4
     By soq_lnx
     Developed for Clara
 
+    CHANGELOG v8.4:
+    - ESP unlimited distance (MaxDistance = 0, slider jarak dihapus)
+    - Overhead bubble muncul di kepala PENGIRIM, bukan LocalPlayer
+    - Pencocokan pengirim via UserId dulu, fallback nama
+
     CHANGELOG v8.3:
     - Integrasi ESP Player ke dalam tab Settings
-    - Toggle ESP ON/OFF, toggle username, slider max distance
+    - Toggle ESP ON/OFF, toggle username
     - ESP tag tidak bentrok dengan overhead bubble (nama object beda)
 
     CHANGELOG v8.2:
@@ -15,16 +20,12 @@
 
     CHANGELOG v8.1:
     - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
-      agar fokus input lebih stabil dan tidak "ketutup" elemen lain
-    - TextBox.ClearTextOnFocus = false (teks balasan tidak hilang saat tap)
-    - Handler ReplyInline diperbaiki: ActionRow disembunyikan DULU,
-      baru set TextBox, wait 0.05, lalu CaptureFocus (lebih reliable)
+    - TextBox.ClearTextOnFocus = false
+    - Handler ReplyInline diperbaiki
 
     CHANGELOG v8:
     - Action Menu terpisah DIHAPUS
-    - Tombol Balas / Copy sekarang INLINE di bawah setiap pesan chat
-    - Klik pesan untuk toggle tampil/sembunyi tombol aksi
-    - Tidak perlu deteksi klik di luar, tidak perlu positioning manual
+    - Tombol Balas / Copy INLINE di bawah setiap pesan chat
 
     CHANGELOG v7:
     - Splash screen, tab Chat/Servers/Settings/About
@@ -83,7 +84,6 @@ local DEV_USERID = 11842683015
 -- ============================================
 local ESP_ACTIVE = true
 local SHOW_USERNAME = true
-local MAX_DISTANCE = 120
 local ESP_TAGS = {}         -- [player] = BillboardGui
 local ESP_CONNECTIONS = {}
 
@@ -215,7 +215,7 @@ local function isImageText(s)
 end
 
 -- ============================================
--- ESP CORE LOGIC
+-- ESP CORE LOGIC (UNLIMITED DISTANCE)
 -- ============================================
 local function buildEspText(plr)
     if SHOW_USERNAME then
@@ -241,7 +241,7 @@ local function createEspTag(plr)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.0, 0)
-    bb.MaxDistance = MAX_DISTANCE
+    bb.MaxDistance = 0  -- 0 = unlimited
     bb.Parent = head
 
     local f = Instance.new("Frame")
@@ -318,6 +318,92 @@ local function hookPlayer(plr)
 end
 
 -- ============================================
+-- OVERHEAD BUBBLE HELPERS
+-- ============================================
+local function findPlayerByDisplayName(displayName, senderUserId)
+    -- Prioritas 1: cocokkan UserId (paling akurat)
+    if senderUserId and senderUserId > 0 then
+        local plr = Players:GetPlayerByUserId(senderUserId)
+        if plr then return plr end
+    end
+    -- Prioritas 2: cocokkan display name / username
+    if not displayName or displayName == "" then return nil end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        local dn = plr.DisplayName or plr.Name
+        local un = plr.Name
+        if dn == displayName or un == displayName then
+            return plr
+        end
+    end
+    return nil
+end
+
+local function createOverheadBubble(displayName, text, senderUserId)
+    -- Cari player pengirim (prioritas UserId, fallback nama)
+    local targetPlr = findPlayerByDisplayName(displayName, senderUserId)
+    if not targetPlr then return end
+    if not targetPlr.Character then return end
+    local head = targetPlr.Character:FindFirstChild("Head")
+    if not head then return end
+
+    -- Hapus bubble lama di kepala player itu
+    if head:FindFirstChild("RiserOverhead") then
+        head.RiserOverhead:Destroy()
+    end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "RiserOverhead"
+    bb.Size = UDim2.new(0, 180, 0, 50)
+    bb.Adornee = head
+    bb.AlwaysOnTop = true
+    bb.StudsOffset = Vector3.new(0, 2.5, 0)
+    bb.MaxDistance = 0  -- unlimited
+    bb.Parent = head
+
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 1, 0)
+    f.BackgroundColor3 = DarkBG
+    f.BackgroundTransparency = 0.1
+    f.Parent = bb
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 8)
+    c.Parent = f
+
+    local s = Instance.new("UIStroke")
+    s.Thickness = 1.5
+    s.Color = CurrentThemeColor
+    s.Parent = f
+
+    local nameLbl = Instance.new("TextLabel")
+    nameLbl.Size = UDim2.new(1, -10, 0, 18)
+    nameLbl.Position = UDim2.new(0, 5, 0, 3)
+    nameLbl.BackgroundTransparency = 1
+    nameLbl.Text = displayName
+    nameLbl.TextColor3 = CurrentThemeColor
+    nameLbl.Font = Enum.Font.GothamBold
+    nameLbl.TextSize = 10
+    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+    nameLbl.Parent = f
+
+    local msgLbl = Instance.new("TextLabel")
+    msgLbl.Size = UDim2.new(1, -10, 0, 24)
+    msgLbl.Position = UDim2.new(0, 5, 0, 20)
+    msgLbl.BackgroundTransparency = 1
+    msgLbl.Text = isImageText(text) and "[Sticker]" or text
+    msgLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    msgLbl.Font = Enum.Font.Gotham
+    msgLbl.TextSize = 10
+    msgLbl.TextWrapped = true
+    msgLbl.TextXAlignment = Enum.TextXAlignment.Left
+    msgLbl.Parent = f
+
+    task.delay(5, function()
+        if bb and bb.Parent then bb:Destroy() end
+    end)
+end
+
+-- ============================================
 -- SPLASH
 -- ============================================
 local SplashGui = Instance.new("ScreenGui")
@@ -375,7 +461,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.3"
+SplashSub.Text = "VERSION v8.4"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -1468,7 +1554,7 @@ local SettingsScroll = Instance.new("ScrollingFrame")
 SettingsScroll.Size = UDim2.new(1, -10, 1, -5)
 SettingsScroll.Position = UDim2.new(0, 5, 0, 0)
 SettingsScroll.BackgroundTransparency = 1
-SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
+SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 320)
 SettingsScroll.ScrollBarThickness = 3
 SettingsScroll.Parent = SettingsContentFrame
 
@@ -1554,7 +1640,7 @@ local ESPTitle = Instance.new("TextLabel")
 ESPTitle.Size = UDim2.new(1, -60, 0, 20)
 ESPTitle.Position = UDim2.new(0, 30, 0, 158)
 ESPTitle.BackgroundTransparency = 1
-ESPTitle.Text = "ESP PLAYER"
+ESPTitle.Text = "ESP PLAYER (UNLIMITED)"
 ESPTitle.TextColor3 = CurrentThemeColor
 ESPTitle.Font = Enum.Font.GothamBold
 ESPTitle.TextSize = 11
@@ -1616,7 +1702,6 @@ UsernameToggleBtn.Activated:Connect(function()
     UsernameToggleBtn.Text = "  Username: " .. (SHOW_USERNAME and "ON" or "OFF")
     UsernameToggleBtn.BackgroundColor3 = SHOW_USERNAME and Color3.fromRGB(20, 45, 35) or Color3.fromRGB(45, 20, 35)
     UsernameStroke.Color = SHOW_USERNAME and CurrentThemeColor or Color3.fromRGB(80, 80, 90)
-    -- update label tanpa recreate
     for plr, bb in pairs(ESP_TAGS) do
         if bb and bb.Parent then
             local f = bb:FindFirstChildOfClass("Frame")
@@ -1628,90 +1713,11 @@ UsernameToggleBtn.Activated:Connect(function()
     end
 end)
 
--- Slider Max Distance
-local SliderLabel = Instance.new("TextLabel")
-SliderLabel.Size = UDim2.new(1, -60, 0, 16)
-SliderLabel.Position = UDim2.new(0, 30, 0, 264)
-SliderLabel.BackgroundTransparency = 1
-SliderLabel.Text = "Max Distance: " .. MAX_DISTANCE .. " studs"
-SliderLabel.TextColor3 = TEXT_MUTED
-SliderLabel.Font = Enum.Font.Gotham
-SliderLabel.TextSize = 10
-SliderLabel.TextXAlignment = Enum.TextXAlignment.Left
-SliderLabel.Parent = SettingsScroll
-
-local SliderTrack = Instance.new("Frame")
-SliderTrack.Size = UDim2.new(1, -60, 0, 6)
-SliderTrack.Position = UDim2.new(0, 30, 0, 286)
-SliderTrack.BackgroundColor3 = SecondaryBG
-SliderTrack.BorderSizePixel = 0
-SliderTrack.Parent = SettingsScroll
-
-local STCorner = Instance.new("UICorner")
-STCorner.CornerRadius = UDim.new(1, 0)
-STCorner.Parent = SliderTrack
-
-local SliderFill = Instance.new("Frame")
-SliderFill.Size = UDim2.new((MAX_DISTANCE - 20) / 280, 0, 1, 0)
-SliderFill.BackgroundColor3 = CurrentThemeColor
-SliderFill.BorderSizePixel = 0
-SliderFill.Parent = SliderTrack
-
-local SFCorner = Instance.new("UICorner")
-SFCorner.CornerRadius = UDim.new(1, 0)
-SFCorner.Parent = SliderFill
-
-local SliderKnob = Instance.new("Frame")
-SliderKnob.Size = UDim2.new(0, 14, 0, 14)
-SliderKnob.Position = UDim2.new(SliderFill.Size.X.Scale, -7, 0.5, -7)
-SliderKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-SliderKnob.BorderSizePixel = 0
-SliderKnob.Parent = SliderTrack
-
-local SKCorner = Instance.new("UICorner")
-SKCorner.CornerRadius = UDim.new(1, 0)
-SKCorner.Parent = SliderKnob
-
-local sliderDragging = false
-
-local function updateSliderFromInput(inputX)
-    local trackAbs = SliderTrack.AbsolutePosition.X
-    local trackW = SliderTrack.AbsoluteSize.X
-    local rel = math.clamp((inputX - trackAbs) / trackW, 0, 1)
-    local newDist = math.floor(20 + rel * 280)
-    MAX_DISTANCE = newDist
-    SliderFill.Size = UDim2.new(rel, 0, 1, 0)
-    SliderKnob.Position = UDim2.new(rel, -7, 0.5, -7)
-    SliderLabel.Text = "Max Distance: " .. MAX_DISTANCE .. " studs"
-    for _, bb in pairs(ESP_TAGS) do
-        if bb and bb.Parent then bb.MaxDistance = MAX_DISTANCE end
-    end
-end
-
-SliderTrack.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        sliderDragging = true
-        updateSliderFromInput(input.Position.X)
-    end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-    if sliderDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-        updateSliderFromInput(input.Position.X)
-    end
-end)
-
-UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-        sliderDragging = false
-    end
-end)
-
 -- Player counter
 local CountLabel = Instance.new("TextLabel")
 CountLabel.Name = "EspCountLabel"
 CountLabel.Size = UDim2.new(1, -60, 0, 16)
-CountLabel.Position = UDim2.new(0, 30, 0, 304)
+CountLabel.Position = UDim2.new(0, 30, 0, 264)
 CountLabel.BackgroundTransparency = 1
 CountLabel.Text = "Tracked: 0 player"
 CountLabel.TextColor3 = TEXT_MUTED
@@ -1723,7 +1729,7 @@ CountLabel.Parent = SettingsScroll
 local function updateEspCount()
     local n = 0
     for _ in pairs(ESP_TAGS) do n = n + 1 end
-    CountLabel.Text = "Tracked: " .. n .. " player"
+    CountLabel.Text = "Tracked: " .. n .. " player (unlimited)"
 end
 task.spawn(function()
     while SettingsScroll.Parent do
@@ -1908,12 +1914,15 @@ TutorialText.Text = "CHAT\n"
     .. "• Balas = isi otomatis nama + 10 huruf chat.\n"
     .. "• Copy = salin isi chat (tanpa nama).\n"
     .. "• Klik pesan lagi untuk sembunyikan tombol.\n"
-    .. "• Folder = pilih stiker.\n\n\n"
-    .. "• Fungsi servers adalah untuk melihat user yang sedang online riser chat dari server mana 5 menit terakhir, sehingga kita bisa join server tersebut.\n\n"
+    .. "• Folder = pilih stiker.\n\n"
+    .. "ESP PLAYER\n"
+    .. "• ESP = tampilkan nama di atas kepala semua player.\n"
+    .. "• Username = tampilkan @username atau tidak.\n"
+    .. "• Jarak unlimited (kelihatan dari jauh).\n\n"
     .. "Penggunaan Tab SERVERS\n"
-    .. "• Klik REFRESH, tunggu timer loading selesai(agak lama tungguin aja sekitar 1 menit paling lama).\n"
-    .. "• Klik salah satu server -> klik JOIN SEKARANG maka otomatis akan pindah ke server tersebut.\n"
-    .. "• Jika Tidak bisa join, itu pasti Server Private atau Penuh.\n"
+    .. "• Klik REFRESH, tunggu timer loading selesai (sekitar 1 menit paling lama).\n"
+    .. "• Klik salah satu server -> klik JOIN SEKARANG maka otomatis pindah.\n"
+    .. "• Jika tidak bisa join, server Private atau Penuh.\n"
 TutorialText.TextColor3 = Color3.fromRGB(230, 230, 240)
 TutorialText.Font = Enum.Font.Gotham
 TutorialText.TextSize = 10
@@ -1925,69 +1934,6 @@ TutorialText.Parent = TutorialBox
 task.delay(0.2, function()
     AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
 end)
-
--- ============================================
--- OVERHEAD BUBBLE
--- ============================================
-local function createOverheadBubble(displayName, text)
-    if not LocalPlayer.Character then return end
-    local head = LocalPlayer.Character:FindFirstChild("Head")
-    if not head then return end
-
-    if head:FindFirstChild("RiserOverhead") then
-        head.RiserOverhead:Destroy()
-    end
-
-    local bb = Instance.new("BillboardGui")
-    bb.Name = "RiserOverhead"
-    bb.Size = UDim2.new(0, 180, 0, 50)
-    bb.Adornee = head
-    bb.AlwaysOnTop = true
-    bb.StudsOffset = Vector3.new(0, 2.5, 0)
-    bb.Parent = head
-
-    local f = Instance.new("Frame")
-    f.Size = UDim2.new(1, 0, 1, 0)
-    f.BackgroundColor3 = DarkBG
-    f.BackgroundTransparency = 0.1
-    f.Parent = bb
-
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 8)
-    c.Parent = f
-
-    local s = Instance.new("UIStroke")
-    s.Thickness = 1.5
-    s.Color = CurrentThemeColor
-    s.Parent = f
-
-    local nameLbl = Instance.new("TextLabel")
-    nameLbl.Size = UDim2.new(1, -10, 0, 18)
-    nameLbl.Position = UDim2.new(0, 5, 0, 3)
-    nameLbl.BackgroundTransparency = 1
-    nameLbl.Text = displayName
-    nameLbl.TextColor3 = CurrentThemeColor
-    nameLbl.Font = Enum.Font.GothamBold
-    nameLbl.TextSize = 10
-    nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-    nameLbl.Parent = f
-
-    local msgLbl = Instance.new("TextLabel")
-    msgLbl.Size = UDim2.new(1, -10, 0, 24)
-    msgLbl.Position = UDim2.new(0, 5, 0, 20)
-    msgLbl.BackgroundTransparency = 1
-    msgLbl.Text = isImageText(text) and "[Sticker]" or text
-    msgLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-    msgLbl.Font = Enum.Font.Gotham
-    msgLbl.TextSize = 10
-    msgLbl.TextWrapped = true
-    msgLbl.TextXAlignment = Enum.TextXAlignment.Left
-    msgLbl.Parent = f
-
-    task.delay(5, function()
-        if bb and bb.Parent then bb:Destroy() end
-    end)
-end
 
 -- ============================================
 -- NOTIF POPUP
@@ -2135,7 +2081,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
     end
 
     if not isSystem then
-        createOverheadBubble(sender, text)
+        createOverheadBubble(sender, text, avatarId)
     end
 
     if showNotif and not isSystem then
