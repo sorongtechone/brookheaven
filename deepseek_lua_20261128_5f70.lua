@@ -71,7 +71,7 @@ local MAX_RENDERED_IDS = 2000
 -- Vercel API config
 local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
 local SERVER_COOLDOWN = 30
-local SERVER_TIMEOUT_SECONDS = 5 * 60
+local SERVER_TIMEOUT_SECONDS = 10 * 60
 
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 
