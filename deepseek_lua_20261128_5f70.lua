@@ -4,12 +4,9 @@
     Developed for Clara
 
     CHANGELOG v8.3:
-    - FIX: Overhead bubble sekarang menempel di kepala PENGIRIM pesan,
-      bukan selalu di kepala LocalPlayer (penyebab bubble numpuk di diri sendiri)
-    - Tambah findCharacterByUserId() untuk cari karakter berdasarkan UserId
-    - createOverheadBubble() sekarang menerima parameter userId
-    - addMessageToUI() meneruskan avatarId (UserId) ke createOverheadBubble()
-    - Bubble hanya muncul jika pengirim ada di server yang sama
+    - Integrasi ESP Player ke dalam tab Settings
+    - Toggle ESP ON/OFF, toggle username, slider max distance
+    - ESP tag tidak bentrok dengan overhead bubble (nama object beda)
 
     CHANGELOG v8.2:
     - Handler ReplyInline TIDAK memanggil CaptureFocus
@@ -18,13 +15,16 @@
 
     CHANGELOG v8.1:
     - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
-    - TextBox.ClearTextOnFocus = false
-    - Handler ReplyInline diperbaiki
+      agar fokus input lebih stabil dan tidak "ketutup" elemen lain
+    - TextBox.ClearTextOnFocus = false (teks balasan tidak hilang saat tap)
+    - Handler ReplyInline diperbaiki: ActionRow disembunyikan DULU,
+      baru set TextBox, wait 0.05, lalu CaptureFocus (lebih reliable)
 
     CHANGELOG v8:
     - Action Menu terpisah DIHAPUS
     - Tombol Balas / Copy sekarang INLINE di bawah setiap pesan chat
     - Klik pesan untuk toggle tampil/sembunyi tombol aksi
+    - Tidak perlu deteksi klik di luar, tidak perlu positioning manual
 
     CHANGELOG v7:
     - Splash screen, tab Chat/Servers/Settings/About
@@ -59,6 +59,7 @@ local TOGGLE_SOUND_ID = "rbxassetid://12221967195"
 local CurrentThemeColor = Color3.fromRGB(255, 20, 147)
 local DarkBG = Color3.fromRGB(18, 18, 24)
 local SecondaryBG = Color3.fromRGB(28, 28, 36)
+local TEXT_MUTED = Color3.fromRGB(150, 150, 160)
 local renderedMessageIds = {}
 local IsFullyLoaded = false
 local uiToggled = true
@@ -76,6 +77,15 @@ local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 -- Developer info
 local DEV_USERNAME = "soq_lnx"
 local DEV_USERID = 11842683015
+
+-- ============================================
+-- ESP STATE
+-- ============================================
+local ESP_ACTIVE = true
+local SHOW_USERNAME = true
+local MAX_DISTANCE = 120
+local ESP_TAGS = {}         -- [player] = BillboardGui
+local ESP_CONNECTIONS = {}
 
 -- ============================================
 -- RGB + RP NAME STATE
@@ -202,6 +212,109 @@ end
 local function isImageText(s)
     if not s then return false end
     return (string.find(s, "rbxassetid://") or string.find(s, "rbxthumb://") or string.find(s, "roblox.com/asset")) ~= nil
+end
+
+-- ============================================
+-- ESP CORE LOGIC
+-- ============================================
+local function buildEspText(plr)
+    if SHOW_USERNAME then
+        return (plr.DisplayName or plr.Name) .. " @" .. plr.Name
+    else
+        return (plr.DisplayName or plr.Name)
+    end
+end
+
+local function createEspTag(plr)
+    if not ESP_ACTIVE then return end
+    if plr == LocalPlayer then return end
+    if not plr.Character then return end
+    local head = plr.Character:FindFirstChild("Head")
+    if not head then return end
+
+    local old = head:FindFirstChild("RiserEspTag")
+    if old then old:Destroy() end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "RiserEspTag"
+    bb.Size = UDim2.new(0, 150, 0, 26)
+    bb.Adornee = head
+    bb.AlwaysOnTop = true
+    bb.StudsOffset = Vector3.new(0, 2.0, 0)
+    bb.MaxDistance = MAX_DISTANCE
+    bb.Parent = head
+
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 1, 0)
+    f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    f.BackgroundTransparency = 0.35
+    f.BorderSizePixel = 0
+    f.Parent = bb
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = f
+
+    local s = Instance.new("UIStroke")
+    s.Thickness = 1
+    s.Color = CurrentThemeColor
+    s.Transparency = 0.2
+    s.Parent = f
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Name = "EspLabel"
+    lbl.Size = UDim2.new(1, -8, 1, 0)
+    lbl.Position = UDim2.new(0, 4, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = buildEspText(plr)
+    lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    lbl.TextStrokeTransparency = 0.3
+    lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Center
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = f
+
+    ESP_TAGS[plr] = bb
+end
+
+local function removeEspTag(plr)
+    local bb = ESP_TAGS[plr]
+    if bb and bb.Parent then bb:Destroy() end
+    ESP_TAGS[plr] = nil
+    if plr and plr.Character then
+        local head = plr.Character:FindFirstChild("Head")
+        if head then
+            local leftover = head:FindFirstChild("RiserEspTag")
+            if leftover then leftover:Destroy() end
+        end
+    end
+end
+
+local function refreshAllEsp()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if ESP_ACTIVE then
+            createEspTag(plr)
+        else
+            removeEspTag(plr)
+        end
+    end
+end
+
+local function hookPlayer(plr)
+    if plr == LocalPlayer then return end
+
+    local function onChar(char)
+        local head = char:WaitForChild("Head", 10)
+        if head and ESP_ACTIVE then
+            task.wait(0.2)
+            createEspTag(plr)
+        end
+    end
+
+    if plr.Character then onChar(plr.Character) end
+    table.insert(ESP_CONNECTIONS, plr.CharacterAdded:Connect(onChar))
 end
 
 -- ============================================
@@ -1343,7 +1456,7 @@ RefreshBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SETTINGS TAB
+-- SETTINGS TAB (dengan ESP)
 -- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
 SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -1351,38 +1464,47 @@ SettingsContentFrame.Position = UDim2.new(0, 0, 0, 45)
 SettingsContentFrame.BackgroundTransparency = 1
 SettingsContentFrame.Visible = false
 
+local SettingsScroll = Instance.new("ScrollingFrame")
+SettingsScroll.Size = UDim2.new(1, -10, 1, -5)
+SettingsScroll.Position = UDim2.new(0, 5, 0, 0)
+SettingsScroll.BackgroundTransparency = 1
+SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 500)
+SettingsScroll.ScrollBarThickness = 3
+SettingsScroll.Parent = SettingsContentFrame
+
 local SetTitle = Instance.new("TextLabel")
 SetTitle.Size = UDim2.new(1, -30, 0, 25)
-SetTitle.Position = UDim2.new(0, 15, 0, 12)
+SetTitle.Position = UDim2.new(0, 30, 0, 12)
 SetTitle.BackgroundTransparency = 1
 SetTitle.Text = "PENGATURAN"
 SetTitle.TextColor3 = Color3.fromRGB(255, 255, 255)
 SetTitle.Font = Enum.Font.GothamBold
 SetTitle.TextSize = 12
 SetTitle.TextXAlignment = Enum.TextXAlignment.Left
-SetTitle.Parent = SettingsContentFrame
+SetTitle.Parent = SettingsScroll
 
 local ChatIdentityLbl = Instance.new("TextLabel")
-ChatIdentityLbl.Size = UDim2.new(1, -30, 0, 18)
-ChatIdentityLbl.Position = UDim2.new(0, 15, 0, 42)
+ChatIdentityLbl.Size = UDim2.new(1, -60, 0, 18)
+ChatIdentityLbl.Position = UDim2.new(0, 30, 0, 42)
 ChatIdentityLbl.BackgroundTransparency = 1
 ChatIdentityLbl.Text = "Chat sebagai: " .. ChatAsName
 ChatIdentityLbl.TextColor3 = Color3.fromRGB(200, 200, 210)
 ChatIdentityLbl.Font = Enum.Font.Gotham
 ChatIdentityLbl.TextSize = 11
 ChatIdentityLbl.TextXAlignment = Enum.TextXAlignment.Left
-ChatIdentityLbl.Parent = SettingsContentFrame
+ChatIdentityLbl.Parent = SettingsScroll
 
+-- RGB Toggle
 local RGBToggleBtn = Instance.new("TextButton")
-RGBToggleBtn.Size = UDim2.new(1, -30, 0, 32)
-RGBToggleBtn.Position = UDim2.new(0, 15, 0, 75)
+RGBToggleBtn.Size = UDim2.new(1, -60, 0, 32)
+RGBToggleBtn.Position = UDim2.new(0, 30, 0, 75)
 RGBToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
 RGBToggleBtn.Text = "  RGB NAMA & BIO: OFF"
 RGBToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 RGBToggleBtn.Font = Enum.Font.GothamBold
 RGBToggleBtn.TextSize = 11
 RGBToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
-RGBToggleBtn.Parent = SettingsContentFrame
+RGBToggleBtn.Parent = SettingsScroll
 
 local RGBCorner = Instance.new("UICorner")
 RGBCorner.CornerRadius = UDim.new(0, 8)
@@ -1408,15 +1530,207 @@ RGBToggleBtn.Activated:Connect(function()
 end)
 
 local RPNameInfo = Instance.new("TextLabel")
-RPNameInfo.Size = UDim2.new(1, -30, 0, 18)
-RPNameInfo.Position = UDim2.new(0, 15, 0, 118)
+RPNameInfo.Size = UDim2.new(1, -60, 0, 18)
+RPNameInfo.Position = UDim2.new(0, 30, 0, 118)
 RPNameInfo.BackgroundTransparency = 1
 RPNameInfo.Text = "RP Name otomatis di-set saat script jalan."
 RPNameInfo.TextColor3 = Color3.fromRGB(150, 150, 160)
 RPNameInfo.Font = Enum.Font.Gotham
 RPNameInfo.TextSize = 10
 RPNameInfo.TextXAlignment = Enum.TextXAlignment.Left
-RPNameInfo.Parent = SettingsContentFrame
+RPNameInfo.Parent = SettingsScroll
+
+-- ============================================
+-- ESP SECTION (di dalam Settings)
+-- ============================================
+local ESPDivider = Instance.new("Frame")
+ESPDivider.Size = UDim2.new(1, -60, 0, 1)
+ESPDivider.Position = UDim2.new(0, 30, 0, 145)
+ESPDivider.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+ESPDivider.BorderSizePixel = 0
+ESPDivider.Parent = SettingsScroll
+
+local ESPTitle = Instance.new("TextLabel")
+ESPTitle.Size = UDim2.new(1, -60, 0, 20)
+ESPTitle.Position = UDim2.new(0, 30, 0, 158)
+ESPTitle.BackgroundTransparency = 1
+ESPTitle.Text = "ESP PLAYER"
+ESPTitle.TextColor3 = CurrentThemeColor
+ESPTitle.Font = Enum.Font.GothamBold
+ESPTitle.TextSize = 11
+ESPTitle.TextXAlignment = Enum.TextXAlignment.Left
+ESPTitle.Parent = SettingsScroll
+
+-- Toggle ESP
+local ESPToggleBtn = Instance.new("TextButton")
+ESPToggleBtn.Size = UDim2.new(1, -60, 0, 32)
+ESPToggleBtn.Position = UDim2.new(0, 30, 0, 185)
+ESPToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
+ESPToggleBtn.Text = "  ESP: ON"
+ESPToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ESPToggleBtn.Font = Enum.Font.GothamBold
+ESPToggleBtn.TextSize = 11
+ESPToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
+ESPToggleBtn.Parent = SettingsScroll
+
+local ESPToggleCorner = Instance.new("UICorner")
+ESPToggleCorner.CornerRadius = UDim.new(0, 8)
+ESPToggleCorner.Parent = ESPToggleBtn
+
+local ESPToggleStroke = Instance.new("UIStroke")
+ESPToggleStroke.Thickness = 1.5
+ESPToggleStroke.Color = CurrentThemeColor
+ESPToggleStroke.Parent = ESPToggleBtn
+
+ESPToggleBtn.Activated:Connect(function()
+    ESP_ACTIVE = not ESP_ACTIVE
+    ESPToggleBtn.Text = "  ESP: " .. (ESP_ACTIVE and "ON" or "OFF")
+    ESPToggleBtn.BackgroundColor3 = ESP_ACTIVE and Color3.fromRGB(20, 45, 35) or Color3.fromRGB(45, 20, 35)
+    ESPToggleStroke.Color = ESP_ACTIVE and CurrentThemeColor or Color3.fromRGB(80, 80, 90)
+    refreshAllEsp()
+end)
+
+-- Toggle Username
+local UsernameToggleBtn = Instance.new("TextButton")
+UsernameToggleBtn.Size = UDim2.new(1, -60, 0, 32)
+UsernameToggleBtn.Position = UDim2.new(0, 30, 0, 224)
+UsernameToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
+UsernameToggleBtn.Text = "  Username: ON"
+UsernameToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+UsernameToggleBtn.Font = Enum.Font.GothamBold
+UsernameToggleBtn.TextSize = 11
+UsernameToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
+UsernameToggleBtn.Parent = SettingsScroll
+
+local UsernameCorner = Instance.new("UICorner")
+UsernameCorner.CornerRadius = UDim.new(0, 8)
+UsernameCorner.Parent = UsernameToggleBtn
+
+local UsernameStroke = Instance.new("UIStroke")
+UsernameStroke.Thickness = 1.5
+UsernameStroke.Color = CurrentThemeColor
+UsernameStroke.Parent = UsernameToggleBtn
+
+UsernameToggleBtn.Activated:Connect(function()
+    SHOW_USERNAME = not SHOW_USERNAME
+    UsernameToggleBtn.Text = "  Username: " .. (SHOW_USERNAME and "ON" or "OFF")
+    UsernameToggleBtn.BackgroundColor3 = SHOW_USERNAME and Color3.fromRGB(20, 45, 35) or Color3.fromRGB(45, 20, 35)
+    UsernameStroke.Color = SHOW_USERNAME and CurrentThemeColor or Color3.fromRGB(80, 80, 90)
+    -- update label tanpa recreate
+    for plr, bb in pairs(ESP_TAGS) do
+        if bb and bb.Parent then
+            local f = bb:FindFirstChildOfClass("Frame")
+            if f then
+                local lbl = f:FindFirstChild("EspLabel")
+                if lbl then lbl.Text = buildEspText(plr) end
+            end
+        end
+    end
+end)
+
+-- Slider Max Distance
+local SliderLabel = Instance.new("TextLabel")
+SliderLabel.Size = UDim2.new(1, -60, 0, 16)
+SliderLabel.Position = UDim2.new(0, 30, 0, 264)
+SliderLabel.BackgroundTransparency = 1
+SliderLabel.Text = "Max Distance: " .. MAX_DISTANCE .. " studs"
+SliderLabel.TextColor3 = TEXT_MUTED
+SliderLabel.Font = Enum.Font.Gotham
+SliderLabel.TextSize = 10
+SliderLabel.TextXAlignment = Enum.TextXAlignment.Left
+SliderLabel.Parent = SettingsScroll
+
+local SliderTrack = Instance.new("Frame")
+SliderTrack.Size = UDim2.new(1, -60, 0, 6)
+SliderTrack.Position = UDim2.new(0, 30, 0, 286)
+SliderTrack.BackgroundColor3 = SecondaryBG
+SliderTrack.BorderSizePixel = 0
+SliderTrack.Parent = SettingsScroll
+
+local STCorner = Instance.new("UICorner")
+STCorner.CornerRadius = UDim.new(1, 0)
+STCorner.Parent = SliderTrack
+
+local SliderFill = Instance.new("Frame")
+SliderFill.Size = UDim2.new((MAX_DISTANCE - 20) / 280, 0, 1, 0)
+SliderFill.BackgroundColor3 = CurrentThemeColor
+SliderFill.BorderSizePixel = 0
+SliderFill.Parent = SliderTrack
+
+local SFCorner = Instance.new("UICorner")
+SFCorner.CornerRadius = UDim.new(1, 0)
+SFCorner.Parent = SliderFill
+
+local SliderKnob = Instance.new("Frame")
+SliderKnob.Size = UDim2.new(0, 14, 0, 14)
+SliderKnob.Position = UDim2.new(SliderFill.Size.X.Scale, -7, 0.5, -7)
+SliderKnob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+SliderKnob.BorderSizePixel = 0
+SliderKnob.Parent = SliderTrack
+
+local SKCorner = Instance.new("UICorner")
+SKCorner.CornerRadius = UDim.new(1, 0)
+SKCorner.Parent = SliderKnob
+
+local sliderDragging = false
+
+local function updateSliderFromInput(inputX)
+    local trackAbs = SliderTrack.AbsolutePosition.X
+    local trackW = SliderTrack.AbsoluteSize.X
+    local rel = math.clamp((inputX - trackAbs) / trackW, 0, 1)
+    local newDist = math.floor(20 + rel * 280)
+    MAX_DISTANCE = newDist
+    SliderFill.Size = UDim2.new(rel, 0, 1, 0)
+    SliderKnob.Position = UDim2.new(rel, -7, 0.5, -7)
+    SliderLabel.Text = "Max Distance: " .. MAX_DISTANCE .. " studs"
+    for _, bb in pairs(ESP_TAGS) do
+        if bb and bb.Parent then bb.MaxDistance = MAX_DISTANCE end
+    end
+end
+
+SliderTrack.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        sliderDragging = true
+        updateSliderFromInput(input.Position.X)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if sliderDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        updateSliderFromInput(input.Position.X)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        sliderDragging = false
+    end
+end)
+
+-- Player counter
+local CountLabel = Instance.new("TextLabel")
+CountLabel.Name = "EspCountLabel"
+CountLabel.Size = UDim2.new(1, -60, 0, 16)
+CountLabel.Position = UDim2.new(0, 30, 0, 304)
+CountLabel.BackgroundTransparency = 1
+CountLabel.Text = "Tracked: 0 player"
+CountLabel.TextColor3 = TEXT_MUTED
+CountLabel.Font = Enum.Font.Gotham
+CountLabel.TextSize = 10
+CountLabel.TextXAlignment = Enum.TextXAlignment.Left
+CountLabel.Parent = SettingsScroll
+
+local function updateEspCount()
+    local n = 0
+    for _ in pairs(ESP_TAGS) do n = n + 1 end
+    CountLabel.Text = "Tracked: " .. n .. " player"
+end
+task.spawn(function()
+    while SettingsScroll.Parent do
+        updateEspCount()
+        task.wait(1)
+    end
+end)
 
 -- ============================================
 -- ABOUT TAB
@@ -1596,7 +1910,6 @@ TutorialText.Text = "CHAT\n"
     .. "• Klik pesan lagi untuk sembunyikan tombol.\n"
     .. "• Folder = pilih stiker.\n\n\n"
     .. "• Fungsi servers adalah untuk melihat user yang sedang online riser chat dari server mana 5 menit terakhir, sehingga kita bisa join server tersebut.\n\n"
-
     .. "Penggunaan Tab SERVERS\n"
     .. "• Klik REFRESH, tunggu timer loading selesai(agak lama tungguin aja sekitar 1 menit paling lama).\n"
     .. "• Klik salah satu server -> klik JOIN SEKARANG maka otomatis akan pindah ke server tersebut.\n"
@@ -1614,29 +1927,13 @@ task.delay(0.2, function()
 end)
 
 -- ============================================
--- OVERHEAD BUBBLE (v8.3 — FIX: menempel di kepala pengirim)
+-- OVERHEAD BUBBLE
 -- ============================================
-local function findCharacterByUserId(userId)
-    if not userId or userId == 0 then return nil end
-    if userId == LocalPlayer.UserId then
-        return LocalPlayer.Character
-    end
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr.UserId == userId then
-            return plr.Character
-        end
-    end
-    return nil
-end
-
-local function createOverheadBubble(displayName, text, userId)
-    -- Cari karakter PENGIRIM, bukan selalu LocalPlayer
-    local char = findCharacterByUserId(userId)
-    if not char then return end
-    local head = char:FindFirstChild("Head")
+local function createOverheadBubble(displayName, text)
+    if not LocalPlayer.Character then return end
+    local head = LocalPlayer.Character:FindFirstChild("Head")
     if not head then return end
 
-    -- Hapus bubble lama di kepala pengirim (biar tidak dobel)
     if head:FindFirstChild("RiserOverhead") then
         head.RiserOverhead:Destroy()
     end
@@ -1837,9 +2134,8 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
         MACorner.Parent = MiniAvatar
     end
 
-    -- v8.3: bubble menempel di kepala PENGIRIM (pakai avatarId = UserId)
     if not isSystem then
-        createOverheadBubble(sender, text, avatarId)
+        createOverheadBubble(sender, text)
     end
 
     if showNotif and not isSystem then
@@ -2106,6 +2402,12 @@ local function startChatSystem()
         end
     end)
 
+    -- Init ESP: hook player & refresh
+    for _, plr in ipairs(Players:GetPlayers()) do hookPlayer(plr) end
+    table.insert(ESP_CONNECTIONS, Players.PlayerAdded:Connect(hookPlayer))
+    table.insert(ESP_CONNECTIONS, Players.PlayerRemoving:Connect(removeEspTag))
+    refreshAllEsp()
+
     task.spawn(function()
         while task.wait(1.5) do
             if not ScreenGui or not ScreenGui.Parent then break end
@@ -2135,5 +2437,19 @@ local function startChatSystem()
         end
     end)
 end
+
+-- ============================================
+-- CLEANUP ESP ON DESTROY
+-- ============================================
+ScreenGui.AncestryChanged:Connect(function(_, parent)
+    if not parent then
+        for _, conn in ipairs(ESP_CONNECTIONS) do
+            pcall(function() conn:Disconnect() end)
+        end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            removeEspTag(plr)
+        end
+    end
+end)
 
 SplashOk.MouseButton1Click:Connect(startChatSystem)
