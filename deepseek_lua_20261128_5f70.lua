@@ -1,14 +1,7 @@
 --[[
-    RISER CHAT v8.5
+    RISER CHAT v8.4
     By soq_lnx
     Developed for Clara
-
-    CHANGELOG v8.5:
-    - Fix urutan UI Settings (Spoof di bawah ESP, tidak tumpang tindih)
-    - Fix createOverheadBubble guard nil (anti error)
-    - ChatIdentityLbl update saat spoof dipilih
-    - Koneksi Spoof di-disconnect saat GUI destroy
-    - Tutorial About menyebut fitur Spoof
 
     CHANGELOG v8.4:
     - ESP unlimited distance (MaxDistance = 0, slider jarak dihapus)
@@ -18,19 +11,21 @@
     CHANGELOG v8.3:
     - Integrasi ESP Player ke dalam tab Settings
     - Toggle ESP ON/OFF, toggle username
-    - ESP tag tidak bentrok dengan overhead bubble
+    - ESP tag tidak bentrok dengan overhead bubble (nama object beda)
 
     CHANGELOG v8.2:
     - Handler ReplyInline TIDAK memanggil CaptureFocus
+    - Handler ReplyInline TIDAK mengeset CursorPosition
     - ActionRow disembunyikan dulu, baru TextBox.Text diisi
 
     CHANGELOG v8.1:
     - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
     - TextBox.ClearTextOnFocus = false
+    - Handler ReplyInline diperbaiki
 
     CHANGELOG v8:
     - Action Menu terpisah DIHAPUS
-    - Tombol Balas / Copy INLINE
+    - Tombol Balas / Copy INLINE di bawah setiap pesan chat
 
     CHANGELOG v7:
     - Splash screen, tab Chat/Servers/Settings/About
@@ -93,32 +88,6 @@ local ESP_TAGS = {}         -- [player] = BillboardGui
 local ESP_CONNECTIONS = {}
 
 -- ============================================
--- SPOOF STATE (by NAME)
--- ============================================
-local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
-local SpoofUserId = LocalPlayer.UserId
-local Registry = {}
-local SpoofConnections = {}
-
-local function refreshPlayerRegistry()
-    Registry = {}
-    table.insert(Registry, {
-        Name = LocalPlayer.DisplayName or LocalPlayer.Name,
-        Id = LocalPlayer.UserId,
-    })
-    for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then
-            table.insert(Registry, {
-                Name = plr.DisplayName or plr.Name,
-                Id = plr.UserId,
-            })
-        end
-    end
-end
-
-refreshPlayerRegistry()
-
--- ============================================
 -- RGB + RP NAME STATE
 -- ============================================
 local RGB_ACTIVE = false
@@ -179,6 +148,7 @@ local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.fireba
 -- ============================================
 -- CHAT IDENTITY
 -- ============================================
+local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
 local ChatAvatarId = LocalPlayer.UserId
 
 -- ============================================
@@ -371,13 +341,7 @@ end
 local function createOverheadBubble(displayName, text, senderUserId)
     -- Cari player pengirim (prioritas UserId, fallback nama)
     local targetPlr = findPlayerByDisplayName(displayName, senderUserId)
-
-    -- Fallback: kalau spoof pakai nama palsu, bubble muncul di kepala kita
-    if not targetPlr and displayName == ChatAsName then
-        targetPlr = LocalPlayer
-    end
-
-    if not targetPlr then return end          -- guard anti nil
+    if not targetPlr then return end
     if not targetPlr.Character then return end
     local head = targetPlr.Character:FindFirstChild("Head")
     if not head then return end
@@ -497,7 +461,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.5"
+SplashSub.Text = "VERSION v8.4"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -1423,7 +1387,7 @@ local function createServerItem(server, index)
     Item.Activated:Connect(function()
         local info = onlineCount .. " online - last " .. formatTimestamp(lastTs)
         if isStale then
-            info = info .. "\n(!) Server dekat timeout (>10 menit)"
+            info = info .. "\n(!) Server dekat timeout (>5 menit)"
         end
         showConfirmDialog(jobId, info, onlineNames, onlineIds)
     end)
@@ -1560,7 +1524,7 @@ local function loadServers()
         SrvScroller.CanvasSize = UDim2.new(0, 0, 0, SrvLayout.AbsoluteContentSize.Y + 12)
 
         if #activeServers == 0 then
-            SrvStatus.Text = "Tidak ada server aktif (semua >10 menit atau kosong)"
+            SrvStatus.Text = "Tidak ada server aktif (semua >5 menit atau kosong)"
             SrvStatus.TextColor3 = Color3.fromRGB(255, 180, 80)
         else
             SrvStatus.Text = #activeServers .. " server aktif - klik untuk join"
@@ -1578,7 +1542,7 @@ RefreshBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SETTINGS TAB
+-- SETTINGS TAB (dengan ESP)
 -- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
 SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -1590,11 +1554,10 @@ local SettingsScroll = Instance.new("ScrollingFrame")
 SettingsScroll.Size = UDim2.new(1, -10, 1, -5)
 SettingsScroll.Position = UDim2.new(0, 5, 0, 0)
 SettingsScroll.BackgroundTransparency = 1
-SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 540)
+SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 320)
 SettingsScroll.ScrollBarThickness = 3
 SettingsScroll.Parent = SettingsContentFrame
 
--- Title
 local SetTitle = Instance.new("TextLabel")
 SetTitle.Size = UDim2.new(1, -30, 0, 25)
 SetTitle.Position = UDim2.new(0, 30, 0, 12)
@@ -1617,9 +1580,7 @@ ChatIdentityLbl.TextSize = 11
 ChatIdentityLbl.TextXAlignment = Enum.TextXAlignment.Left
 ChatIdentityLbl.Parent = SettingsScroll
 
--- ============================================
--- RGB TOGGLE
--- ============================================
+-- RGB Toggle
 local RGBToggleBtn = Instance.new("TextButton")
 RGBToggleBtn.Size = UDim2.new(1, -60, 0, 32)
 RGBToggleBtn.Position = UDim2.new(0, 30, 0, 75)
@@ -1666,7 +1627,7 @@ RPNameInfo.TextXAlignment = Enum.TextXAlignment.Left
 RPNameInfo.Parent = SettingsScroll
 
 -- ============================================
--- ESP SECTION
+-- ESP SECTION (di dalam Settings)
 -- ============================================
 local ESPDivider = Instance.new("Frame")
 ESPDivider.Size = UDim2.new(1, -60, 0, 1)
@@ -1686,6 +1647,7 @@ ESPTitle.TextSize = 11
 ESPTitle.TextXAlignment = Enum.TextXAlignment.Left
 ESPTitle.Parent = SettingsScroll
 
+-- Toggle ESP
 local ESPToggleBtn = Instance.new("TextButton")
 ESPToggleBtn.Size = UDim2.new(1, -60, 0, 32)
 ESPToggleBtn.Position = UDim2.new(0, 30, 0, 185)
@@ -1714,6 +1676,7 @@ ESPToggleBtn.Activated:Connect(function()
     refreshAllEsp()
 end)
 
+-- Toggle Username
 local UsernameToggleBtn = Instance.new("TextButton")
 UsernameToggleBtn.Size = UDim2.new(1, -60, 0, 32)
 UsernameToggleBtn.Position = UDim2.new(0, 30, 0, 224)
@@ -1750,6 +1713,7 @@ UsernameToggleBtn.Activated:Connect(function()
     end
 end)
 
+-- Player counter
 local CountLabel = Instance.new("TextLabel")
 CountLabel.Name = "EspCountLabel"
 CountLabel.Size = UDim2.new(1, -60, 0, 16)
@@ -1771,185 +1735,6 @@ task.spawn(function()
     while SettingsScroll.Parent do
         updateEspCount()
         task.wait(1)
-    end
-end)
-
--- ============================================
--- SPOOF SECTION (Chat As) — DI BAWAH ESP
--- ============================================
-local SpoofDivider = Instance.new("Frame")
-SpoofDivider.Size = UDim2.new(1, -60, 0, 1)
-SpoofDivider.Position = UDim2.new(0, 30, 0, 295)
-SpoofDivider.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
-SpoofDivider.BorderSizePixel = 0
-SpoofDivider.Parent = SettingsScroll
-
-local SpoofTitle = Instance.new("TextLabel")
-SpoofTitle.Size = UDim2.new(1, -60, 0, 20)
-SpoofTitle.Position = UDim2.new(0, 30, 0, 308)
-SpoofTitle.BackgroundTransparency = 1
-SpoofTitle.Text = "CHAT AS (SPOOF NAMA)"
-SpoofTitle.TextColor3 = CurrentThemeColor
-SpoofTitle.Font = Enum.Font.GothamBold
-SpoofTitle.TextSize = 11
-SpoofTitle.TextXAlignment = Enum.TextXAlignment.Left
-SpoofTitle.Parent = SettingsScroll
-
-local DropdownBtn = Instance.new("TextButton")
-DropdownBtn.Size = UDim2.new(1, -60, 0, 32)
-DropdownBtn.Position = UDim2.new(0, 30, 0, 335)
-DropdownBtn.BackgroundColor3 = SecondaryBG
-DropdownBtn.Text = "  " .. ChatAsName .. "  ▼"
-DropdownBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-DropdownBtn.Font = Enum.Font.GothamBold
-DropdownBtn.TextSize = 11
-DropdownBtn.TextXAlignment = Enum.TextXAlignment.Left
-DropdownBtn.Parent = SettingsScroll
-
-local DBCorner = Instance.new("UICorner")
-DBCorner.CornerRadius = UDim.new(0, 8)
-DBCorner.Parent = DropdownBtn
-
-local DBStroke = Instance.new("UIStroke")
-DBStroke.Thickness = 1.5
-DBStroke.Color = CurrentThemeColor
-DBStroke.Parent = DropdownBtn
-
-local DropdownList = Instance.new("ScrollingFrame")
-DropdownList.Size = UDim2.new(1, -60, 0, 90)
-DropdownList.Position = UDim2.new(0, 30, 0, 372)
-DropdownList.BackgroundColor3 = SecondaryBG
-DropdownList.BorderSizePixel = 0
-DropdownList.Visible = false
-DropdownList.ZIndex = 20
-DropdownList.CanvasSize = UDim2.new(0, 0, 0, 0)
-DropdownList.ScrollBarThickness = 3
-DropdownList.Parent = SettingsScroll
-
-local DLCorner = Instance.new("UICorner")
-DLCorner.CornerRadius = UDim.new(0, 8)
-DLCorner.Parent = DropdownList
-
-local DLStroke = Instance.new("UIStroke")
-DLStroke.Thickness = 1.5
-DLStroke.Color = CurrentThemeColor
-DLStroke.Parent = DropdownList
-
-local DLList = Instance.new("UIListLayout")
-DLList.SortOrder = Enum.SortOrder.LayoutOrder
-DLList.Padding = UDim.new(0, 2)
-DLList.Parent = DropdownList
-
-local function selectChatAs(name, id)
-    ChatAsName = name
-    SpoofUserId = id or UserId
-    DropdownBtn.Text = "  " .. name .. "  ▼"
-    DropdownList.Visible = false
-    if ChatIdentityLbl and ChatIdentityLbl.Parent then
-        ChatIdentityLbl.Text = "Chat sebagai: " .. name
-    end
-end
-
-local function rebuildDropdown()
-    for _, child in ipairs(DropdownList:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
-    end
-
-    refreshPlayerRegistry()
-
-    for _, entry in ipairs(Registry) do
-        local Item = Instance.new("TextButton")
-        Item.Size = UDim2.new(1, 0, 0, 26)
-        Item.BackgroundColor3 = SecondaryBG
-        Item.BackgroundTransparency = 1
-        Item.Text = "  " .. entry.Name
-        Item.TextColor3 = Color3.fromRGB(255, 255, 255)
-        Item.Font = Enum.Font.Gotham
-        Item.TextSize = 11
-        Item.TextXAlignment = Enum.TextXAlignment.Left
-        Item.ZIndex = 21
-        Item.Parent = DropdownList
-        Item.Activated:Connect(function()
-            selectChatAs(entry.Name, entry.Id)
-        end)
-    end
-
-    task.delay(0.1, function()
-        if DropdownList and DropdownList.Parent then
-            DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
-        end
-    end)
-end
-
-rebuildDropdown()
-
-DropdownBtn.Activated:Connect(function()
-    DropdownList.Visible = not DropdownList.Visible
-    if DropdownList.Visible then
-        rebuildDropdown()
-    end
-end)
-
-table.insert(SpoofConnections, Players.PlayerAdded:Connect(function()
-    task.wait(0.5)
-    rebuildDropdown()
-end))
-table.insert(SpoofConnections, Players.PlayerRemoving:Connect(function()
-    task.wait(0.3)
-    rebuildDropdown()
-end))
-
--- Manual input
-local ManualTitle = Instance.new("TextLabel")
-ManualTitle.Size = UDim2.new(1, -60, 0, 16)
-ManualTitle.Position = UDim2.new(0, 30, 0, 472)
-ManualTitle.BackgroundTransparency = 1
-ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
-ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
-ManualTitle.Font = Enum.Font.Gotham
-ManualTitle.TextSize = 10
-ManualTitle.TextXAlignment = Enum.TextXAlignment.Left
-ManualTitle.Parent = SettingsScroll
-
-local ManualName = Instance.new("TextBox")
-ManualName.Size = UDim2.new(0.7, -30, 0, 30)
-ManualName.Position = UDim2.new(0, 30, 0, 490)
-ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-ManualName.PlaceholderText = "Nama palsu..."
-ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
-ManualName.Text = ""
-ManualName.TextColor3 = Color3.fromRGB(255, 255, 255)
-ManualName.Font = Enum.Font.Gotham
-ManualName.TextSize = 12
-ManualName.Parent = SettingsScroll
-
-local MNCorner = Instance.new("UICorner")
-MNCorner.CornerRadius = UDim.new(0, 8)
-MNCorner.Parent = ManualName
-
-local MNStroke = Instance.new("UIStroke")
-MNStroke.Thickness = 1.5
-MNStroke.Color = CurrentThemeColor
-MNStroke.Parent = ManualName
-
-local SaveManualBtn = Instance.new("TextButton")
-SaveManualBtn.Size = UDim2.new(0, 100, 0, 30)
-SaveManualBtn.Position = UDim2.new(1, -130, 0, 490)
-SaveManualBtn.BackgroundColor3 = CurrentThemeColor
-SaveManualBtn.Text = "Simpan"
-SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-SaveManualBtn.Font = Enum.Font.GothamBold
-SaveManualBtn.TextSize = 12
-SaveManualBtn.Parent = SettingsScroll
-
-local SMCorner = Instance.new("UICorner")
-SMCorner.CornerRadius = UDim.new(0, 8)
-SMCorner.Parent = SaveManualBtn
-
-SaveManualBtn.Activated:Connect(function()
-    if ManualName.Text ~= "" then
-        selectChatAs(ManualName.Text, UserId)
-        ManualName.Text = ""
     end
 end)
 
@@ -2093,7 +1878,7 @@ FollowBtn.Activated:Connect(function()
 end)
 
 local TutorialBox = Instance.new("Frame")
-TutorialBox.Size = UDim2.new(1, -60, 0, 320)
+TutorialBox.Size = UDim2.new(1, -60, 0, 250)
 TutorialBox.Position = UDim2.new(0, 30, 0, 170)
 TutorialBox.BackgroundColor3 = SecondaryBG
 TutorialBox.BorderSizePixel = 0
@@ -2120,7 +1905,7 @@ TutorialTitle.TextXAlignment = Enum.TextXAlignment.Left
 TutorialTitle.Parent = TutorialBox
 
 local TutorialText = Instance.new("TextLabel")
-TutorialText.Size = UDim2.new(1, -20, 0, 280)
+TutorialText.Size = UDim2.new(1, -20, 0, 210)
 TutorialText.Position = UDim2.new(0, 15, 0, 36)
 TutorialText.BackgroundTransparency = 1
 TutorialText.Text = "CHAT\n"
@@ -2134,12 +1919,6 @@ TutorialText.Text = "CHAT\n"
     .. "• ESP = tampilkan nama di atas kepala semua player.\n"
     .. "• Username = tampilkan @username atau tidak.\n"
     .. "• Jarak unlimited (kelihatan dari jauh).\n\n"
-    .. "SPOOF NAMA\n"
-    .. "• Buka Settings -> CHAT AS.\n"
-    .. "• Pilih player di dropdown, atau ketik nama manual.\n"
-    .. "• Chat terkirim pakai nama itu.\n"
-    .. "• Overhead bubble nempel ke kepala player itu (kalau ada).\n"
-    .. "• Nama manual -> bubble fallback ke kepala kamu.\n\n"
     .. "Penggunaan Tab SERVERS\n"
     .. "• Klik REFRESH, tunggu timer loading selesai (sekitar 1 menit paling lama).\n"
     .. "• Klik salah satu server -> klik JOIN SEKARANG maka otomatis pindah.\n"
@@ -2153,7 +1932,7 @@ TutorialText.TextYAlignment = Enum.TextYAlignment.Top
 TutorialText.Parent = TutorialBox
 
 task.delay(0.2, function()
-    AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 520)
+    AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
 end)
 
 -- ============================================
@@ -2421,6 +2200,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             end
         end)
 
+        -- HANDLER BALAS (v8.2): tanpa CaptureFocus, tanpa CursorPosition
         ReplyInline.Activated:Connect(function()
             local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
             local preview10 = string.sub(replyText, 1, 10)
@@ -2481,7 +2261,7 @@ sendMessage = function(message, isSystemMsg)
     if isSystemMsg then
         addMessageToUI(nil, message, nil, true, false)
     else
-        addMessageToUI(ChatAsName, message, SpoofUserId, false, false)
+        addMessageToUI(ChatAsName, message, ChatAvatarId, false, false)
     end
     TextBox.Text = ""
 
@@ -2489,7 +2269,7 @@ sendMessage = function(message, isSystemMsg)
         Sender = isSystemMsg and "SYSTEM" or ChatAsName,
         Text = message,
         Timestamp = os.time(),
-        UserId = isSystemMsg and 0 or SpoofUserId,
+        UserId = isSystemMsg and 0 or ChatAvatarId,
         IsSystem = isSystemMsg or false
     })
 
@@ -2605,14 +2385,11 @@ local function startChatSystem()
 end
 
 -- ============================================
--- CLEANUP ON DESTROY (ESP + Spoof)
+-- CLEANUP ESP ON DESTROY
 -- ============================================
 ScreenGui.AncestryChanged:Connect(function(_, parent)
     if not parent then
         for _, conn in ipairs(ESP_CONNECTIONS) do
-            pcall(function() conn:Disconnect() end)
-        end
-        for _, conn in ipairs(SpoofConnections) do
             pcall(function() conn:Disconnect() end)
         end
         for _, plr in ipairs(Players:GetPlayers()) do
