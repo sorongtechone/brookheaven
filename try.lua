@@ -1,15 +1,11 @@
 --[[
     RISER CHAT — SPOOF BY NAME
-    Modified Version v6
+    Modified Version v7 (+ ESP Player)
     By soq_lnx
 
     - Splash: "RISER CHAT" (kotak tengah, double border)
     - Tab: CHAT + SERVERS + SETTINGS
     - Server list: fetch dari Vercel API — MANUAL via tombol REFRESH
-      → gak ada auto-refresh
-      → countdown display "REFRESH (30s)" setelah klik, tombol disable sampai 0
-      → dedup by server key (fix duplikat)
-      → filter timeout 5 menit, sort by last_ts
     - Klik server = dialog konfirmasi dulu sebelum teleport
     - Selector: nama pemain di server (auto-refresh join/leave)
     - Kirim chat: Sender = nama yang dipilih → Firebase
@@ -18,6 +14,7 @@
     - Ukuran tetap 460x320, muncul di tengah layar, bisa di-drag, gak keluar layar
     - Toggle RGB nama & bio (di Settings) + auto nyala di awal
     - Auto set RP Name saat script jalan
+    - ESP Nama Player (billboard kecil di atas kepala semua player) + toggle
 ]]
 
 local CoreGui = game:GetService("CoreGui")
@@ -56,10 +53,17 @@ local MAX_RENDERED_IDS = 2000
 
 -- Vercel API config
 local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
-local SERVER_COOLDOWN = 30      -- tombol REFRESH terkunci selama ini setelah diklik
+local SERVER_COOLDOWN = 30
 local SERVER_TIMEOUT_SECONDS = 5 * 60
 
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
+
+-- ============================================
+-- ESP STATE
+-- ============================================
+local ESP_ACTIVE = true
+local ESP_CONNECTIONS = {}
+local ESP_TAGS = {}
 
 -- ============================================
 -- RGB + RP NAME STATE
@@ -229,7 +233,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "MODIFIED VERSION v6"
+SplashSub.Text = "MODIFIED VERSION v7"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -701,7 +705,7 @@ ImageMenuBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SERVERS TAB (Vercel API) — v6 MANUAL ONLY
+-- SERVERS TAB (Vercel API)
 -- ============================================
 local ServersContentFrame = Instance.new("Frame", MainFrame)
 ServersContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -1125,7 +1129,6 @@ local function loadServers()
             return
         end
 
-        -- Dedup: pakai map server key → entry terbaru
         local dedupMap = {}
         for _, srv in ipairs(result.servers) do
             local key = srv.server
@@ -1137,7 +1140,6 @@ local function loadServers()
             end
         end
 
-        -- Filter timeout + buang server sendiri
         local activeServers = {}
         local now = os.time()
         local selfName = "SecretChat_" .. game.JobId
@@ -1173,22 +1175,22 @@ local function loadServers()
     end)
 end
 
--- Tombol REFRESH = manual only
 RefreshBtn.Activated:Connect(function()
     if isFetching or refreshCooldownActive then return end
     loadServers()
 end)
 
-
-
 -- ============================================
--- SETTINGS TAB
+-- SETTINGS TAB (ScrollingFrame biar muat semua)
 -- ============================================
-local SettingsContentFrame = Instance.new("Frame", MainFrame)
+local SettingsContentFrame = Instance.new("ScrollingFrame", MainFrame)
 SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
 SettingsContentFrame.Position = UDim2.new(0, 0, 0, 45)
 SettingsContentFrame.BackgroundTransparency = 1
+SettingsContentFrame.BorderSizePixel = 0
 SettingsContentFrame.Visible = false
+SettingsContentFrame.CanvasSize = UDim2.new(0, 0, 0, 400)
+SettingsContentFrame.ScrollBarThickness = 3
 
 local SetTitle = Instance.new("TextLabel")
 SetTitle.Size = UDim2.new(1, -30, 0, 25)
@@ -1339,10 +1341,33 @@ RGBToggleBtn.Activated:Connect(function()
     end
 end)
 
+-- ============================================
+-- ESP TOGGLE (di Settings)
+-- ============================================
+local ESPToggleBtn = Instance.new("TextButton")
+ESPToggleBtn.Size = UDim2.new(1, -30, 0, 32)
+ESPToggleBtn.Position = UDim2.new(0, 15, 0, 212)
+ESPToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
+ESPToggleBtn.Text = "  ESP NAMA PLAYER: ON"
+ESPToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ESPToggleBtn.Font = Enum.Font.GothamBold
+ESPToggleBtn.TextSize = 11
+ESPToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
+ESPToggleBtn.Parent = SettingsContentFrame
+
+local ESPCorner = Instance.new("UICorner")
+ESPCorner.CornerRadius = UDim.new(0, 8)
+ESPCorner.Parent = ESPToggleBtn
+
+local ESPStroke = Instance.new("UIStroke")
+ESPStroke.Thickness = 1.5
+ESPStroke.Color = CurrentThemeColor
+ESPStroke.Parent = ESPToggleBtn
+
 -- Manual input
 local ManualTitle = Instance.new("TextLabel")
 ManualTitle.Size = UDim2.new(1, -30, 0, 16)
-ManualTitle.Position = UDim2.new(0, 15, 0, 212)
+ManualTitle.Position = UDim2.new(0, 15, 0, 252)
 ManualTitle.BackgroundTransparency = 1
 ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
 ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
@@ -1353,7 +1378,7 @@ ManualTitle.Parent = SettingsContentFrame
 
 local ManualName = Instance.new("TextBox")
 ManualName.Size = UDim2.new(0.7, -10, 0, 30)
-ManualName.Position = UDim2.new(0, 15, 0, 230)
+ManualName.Position = UDim2.new(0, 15, 0, 270)
 ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
 ManualName.PlaceholderText = "Nama palsu..."
 ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
@@ -1374,7 +1399,7 @@ MNStroke.Parent = ManualName
 
 local SaveManualBtn = Instance.new("TextButton")
 SaveManualBtn.Size = UDim2.new(0, 100, 0, 30)
-SaveManualBtn.Position = UDim2.new(1, -115, 0, 230)
+SaveManualBtn.Position = UDim2.new(1, -115, 0, 270)
 SaveManualBtn.BackgroundColor3 = CurrentThemeColor
 SaveManualBtn.Text = "Simpan"
 SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1472,6 +1497,136 @@ local function createOverheadBubble(displayName, text)
         if bb and bb.Parent then bb:Destroy() end
     end)
 end
+
+-- ============================================
+-- ESP NAMA PLAYER
+-- ============================================
+local function createEspTag(plr)
+    if not plr or not plr.Character then return end
+    local head = plr.Character:FindFirstChild("Head")
+    if not head then return end
+
+    local old = head:FindFirstChild("RiserEspTag")
+    if old then old:Destroy() end
+
+    local bb = Instance.new("BillboardGui")
+    bb.Name = "RiserEspTag"
+    bb.Size = UDim2.new(0, 140, 0, 28)
+    bb.Adornee = head
+    bb.AlwaysOnTop = true
+    bb.StudsOffset = Vector3.new(0, 1.6, 0)
+    bb.MaxDistance = 80
+    bb.Parent = head
+
+    local f = Instance.new("Frame")
+    f.Size = UDim2.new(1, 0, 1, 0)
+    f.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+    f.BackgroundTransparency = 0.35
+    f.BorderSizePixel = 0
+    f.Parent = bb
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 6)
+    c.Parent = f
+
+    local s = Instance.new("UIStroke")
+    s.Thickness = 1
+    s.Color = CurrentThemeColor
+    s.Transparency = 0.2
+    s.Parent = f
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -6, 1, 0)
+    lbl.Position = UDim2.new(0, 3, 0, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = (plr.DisplayName or plr.Name) .. " @" .. plr.Name
+    lbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+    lbl.TextStrokeTransparency = 0.3
+    lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 11
+    lbl.TextXAlignment = Enum.TextXAlignment.Center
+    lbl.TextTruncate = Enum.TextTruncate.AtEnd
+    lbl.Parent = f
+
+    ESP_TAGS[plr] = bb
+end
+
+local function removeEspTag(plr)
+    local bb = ESP_TAGS[plr]
+    if bb and bb.Parent then bb:Destroy() end
+    ESP_TAGS[plr] = nil
+    if plr and plr.Character then
+        local head = plr.Character:FindFirstChild("Head")
+        if head then
+            local leftover = head:FindFirstChild("RiserEspTag")
+            if leftover then leftover:Destroy() end
+        end
+    end
+end
+
+local function applyEspToPlayer(plr)
+    if not ESP_ACTIVE then return end
+    if plr == LocalPlayer then return end
+    createEspTag(plr)
+end
+
+local function refreshAllEsp()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            if ESP_ACTIVE then
+                applyEspToPlayer(plr)
+            else
+                removeEspTag(plr)
+            end
+        end
+    end
+end
+
+local function hookPlayerEsp(plr)
+    if plr == LocalPlayer then return end
+
+    local function onChar(char)
+        local head = char:WaitForChild("Head", 10)
+        if head and ESP_ACTIVE then
+            task.wait(0.2)
+            createEspTag(plr)
+        end
+    end
+
+    if plr.Character then onChar(plr.Character) end
+    table.insert(ESP_CONNECTIONS, plr.CharacterAdded:Connect(onChar))
+end
+
+for _, plr in ipairs(Players:GetPlayers()) do
+    hookPlayerEsp(plr)
+end
+
+table.insert(ESP_CONNECTIONS, Players.PlayerAdded:Connect(function(plr)
+    hookPlayerEsp(plr)
+end))
+
+table.insert(ESP_CONNECTIONS, Players.PlayerRemoving:Connect(function(plr)
+    removeEspTag(plr)
+end))
+
+-- ESP toggle handler
+ESPToggleBtn.Activated:Connect(function()
+    ESP_ACTIVE = not ESP_ACTIVE
+    if ESP_ACTIVE then
+        ESPToggleBtn.Text = "  ESP NAMA PLAYER: ON"
+        ESPToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
+        ESPStroke.Color = CurrentThemeColor
+        refreshAllEsp()
+    else
+        ESPToggleBtn.Text = "  ESP NAMA PLAYER: OFF"
+        ESPToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
+        ESPStroke.Color = Color3.fromRGB(80, 80, 90)
+        for _, plr in ipairs(Players:GetPlayers()) do
+            removeEspTag(plr)
+        end
+    end
+end)
 
 -- ============================================
 -- NOTIF POPUP
@@ -1793,7 +1948,7 @@ local function startChatSystem()
         end
     end)
 
-    -- AUTO SET RP NAME (sekali, setelah 1 detik)
+    -- AUTO SET RP NAME
     task.spawn(function()
         task.wait(1)
         pcall(function()
@@ -1803,7 +1958,7 @@ local function startChatSystem()
         end)
     end)
 
-    -- AUTO NYALAKAN RGB (setelah 1.5 detik)
+    -- AUTO NYALAKAN RGB
     task.spawn(function()
         task.wait(1.5)
         if not RGB_ACTIVE then
@@ -1816,6 +1971,7 @@ local function startChatSystem()
         end
     end)
 
+    -- POLLING FIREBASE
     task.spawn(function()
         while task.wait(1.5) do
             if not ScreenGui or not ScreenGui.Parent then break end
