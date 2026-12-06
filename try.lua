@@ -1,42 +1,44 @@
 --[[
-    RISER CHAT v8.5.1 (FIXED)
+    RISER CHAT v8.5
     By soq_lnx
     Developed for Clara
 
-    CHANGELOG v8.5.1:
-    - FIX: TargetGui dipaksa PlayerGui (CoreGui sering gagal di executor)
-    - FIX: Guard LocalPlayer pakai loop timeout (bukan repeat task.wait)
-    - FIX: findRemote dibungkus pcall
-    - FIX: refreshPlayerRegistry di-guard kalau LocalPlayer nil
-    - Tambah print debug di 4 titik
-
     CHANGELOG v8.5:
-    - SPOOF BY NAME (CHAT AS) — dropdown + manual input
-    - Overhead bubble di kepala orang yang di-spoof (fallback ke kita)
+    - Tambah fitur SPOOF BY NAME (CHAT AS)
+    - Dropdown pilih nama pemain di server + manual input
+    - Sender di Firebase = nama yang dipilih
+    - Overhead bubble muncul di kepala orang yang di-spoof (kalau ada),
+      fallback ke kepala kita kalau nama palsu
 
     CHANGELOG v8.4:
-    - ESP unlimited distance
-    - Overhead bubble di kepala PENGIRIM
+    - ESP unlimited distance (MaxDistance = 0, slider jarak dihapus)
+    - Overhead bubble muncul di kepala PENGIRIM, bukan LocalPlayer
+    - Pencocokan pengirim via UserId dulu, fallback nama
 
     CHANGELOG v8.3:
-    - Integrasi ESP ke Settings
+    - Integrasi ESP Player ke dalam tab Settings
+    - Toggle ESP ON/OFF, toggle username
+    - ESP tag tidak bentrok dengan overhead bubble (nama object beda)
 
     CHANGELOG v8.2:
-    - Handler ReplyInline tanpa CaptureFocus
+    - Handler ReplyInline TIDAK memanggil CaptureFocus
+    - Handler ReplyInline TIDAK mengeset CursorPosition
+    - ActionRow disembunyikan dulu, baru TextBox.Text diisi
 
     CHANGELOG v8.1:
-    - InputBar & TextBox Active/ZIndex/Selectable eksplisit
+    - InputBar & TextBox diberi Active/ZIndex/Selectable eksplisit
+    - TextBox.ClearTextOnFocus = false
+    - Handler ReplyInline diperbaiki
 
     CHANGELOG v8:
-    - Action Menu terpisah DIHAPUS, tombol Balas/Copy inline
+    - Action Menu terpisah DIHAPUS
+    - Tombol Balas / Copy INLINE di bawah setiap pesan chat
 
     CHANGELOG v7:
-    - Splash, tab Chat/Servers/Settings/About
+    - Splash screen, tab Chat/Servers/Settings/About
     - RGB nama & bio, RP name auto-set
-    - Server browser Vercel API
+    - Server browser dengan Vercel API
 ]]
-
-print("[RISER] 1: script start")
 
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
@@ -47,27 +49,22 @@ local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
 
--- FIX: guard LocalPlayer dengan timeout
 local LocalPlayer = Players.LocalPlayer
-local _t = 0
-while not LocalPlayer and _t < 30 do
-    task.wait(0.5)
-    _t = _t + 0.5
-    LocalPlayer = Players.LocalPlayer
-end
-if not LocalPlayer then
-    warn("[RISER] LocalPlayer not found after 30s, abort")
-    return
-end
-
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 local UserId = LocalPlayer.UserId
 local ScriptStartTime = os.time()
 
--- FIX: paksa PlayerGui (CoreGui sering gagal di executor)
+-- Gunakan PlayerGui agar kompatibel dengan executor mobile/Delta.
+-- Pemeriksaan CoreGui.Name sebelumnya tidak menguji izin parenting ke CoreGui.
 local TargetGui = PlayerGui
 
-print("[RISER] 2: services + LocalPlayer ready")
+-- Bersihkan GUI versi lama sebelum membuat UI baru.
+for _, guiName in ipairs({"RiserSplash", "RiserChat", "RiserChat_Notifs", "RiserChat_ActionMenu"}) do
+    local oldGui = TargetGui:FindFirstChild(guiName)
+    if oldGui then
+        pcall(function() oldGui:Destroy() end)
+    end
+end
 
 -- ============================================
 -- CONFIG
@@ -101,7 +98,7 @@ local DEV_USERID = 11842683015
 -- ============================================
 local ESP_ACTIVE = true
 local SHOW_USERNAME = true
-local ESP_TAGS = {}
+local ESP_TAGS = {}         -- [player] = BillboardGui
 local ESP_CONNECTIONS = {}
 
 -- ============================================
@@ -113,7 +110,6 @@ local Registry = {}
 
 local function refreshPlayerRegistry()
     Registry = {}
-    if not LocalPlayer then return end
     table.insert(Registry, {
         Name = LocalPlayer.DisplayName or LocalPlayer.Name,
         Id = LocalPlayer.UserId,
@@ -140,27 +136,24 @@ local NameRemote = nil
 local RP_NAME_TEXT = " 〲ʀɪꜱᴇʀ ʀᴇᴄʜᴀᴛ 〲"
 
 local function findRemote(name)
-    local ok, result = pcall(function()
-        local locations = {
-            ReplicatedStorage,
-            PlayerGui,
-            LocalPlayer,
-            ReplicatedStorage:FindFirstChild("Remotes"),
-            ReplicatedStorage:FindFirstChild("RemoteEvents"),
-            ReplicatedStorage:FindFirstChild("Events"),
-            ReplicatedStorage:FindFirstChild("Remote"),
-        }
-        for _, loc in ipairs(locations) do
-            if loc then
-                local found = loc:FindFirstChild(name, true)
-                if found and (found:IsA("RemoteEvent") or found:IsA("UnreliableRemoteEvent")) then
-                    return found
-                end
+    local locations = {
+        ReplicatedStorage,
+        PlayerGui,
+        LocalPlayer,
+        ReplicatedStorage:FindFirstChild("Remotes"),
+        ReplicatedStorage:FindFirstChild("RemoteEvents"),
+        ReplicatedStorage:FindFirstChild("Events"),
+        ReplicatedStorage:FindFirstChild("Remote"),
+    }
+    for _, loc in ipairs(locations) do
+        if loc then
+            local found = loc:FindFirstChild(name, true)
+            if found and (found:IsA("RemoteEvent") or found:IsA("UnreliableRemoteEvent")) then
+                return found
             end
         end
-        return nil
-    end)
-    return ok and result or nil
+    end
+    return nil
 end
 
 ColorRemote = findRemote("1RPNam1eColo1r") or findRemote("ColorRemote")
@@ -281,7 +274,7 @@ local function createEspTag(plr)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.0, 0)
-    bb.MaxDistance = 0
+    bb.MaxDistance = 0  -- unlimited
     bb.Parent = head
 
     local f = Instance.new("Frame")
@@ -361,10 +354,12 @@ end
 -- OVERHEAD BUBBLE HELPERS
 -- ============================================
 local function findPlayerByDisplayName(displayName, senderUserId)
+    -- Prioritas 1: cocokkan UserId (paling akurat)
     if senderUserId and senderUserId > 0 then
         local plr = Players:GetPlayerByUserId(senderUserId)
         if plr then return plr end
     end
+    -- Prioritas 2: cocokkan display name / username
     if not displayName or displayName == "" then return nil end
     for _, plr in ipairs(Players:GetPlayers()) do
         local dn = plr.DisplayName or plr.Name
@@ -377,8 +372,10 @@ local function findPlayerByDisplayName(displayName, senderUserId)
 end
 
 local function createOverheadBubble(displayName, text, senderUserId)
+    -- Cari player pengirim (prioritas UserId, fallback nama)
     local targetPlr = findPlayerByDisplayName(displayName, senderUserId)
 
+    -- Fallback: kalau nama = nama spoof kita & tidak ketemu, tampilkan di kepala kita
     if not targetPlr and displayName == ChatAsName then
         targetPlr = LocalPlayer
     end
@@ -388,6 +385,7 @@ local function createOverheadBubble(displayName, text, senderUserId)
     local head = targetPlr.Character:FindFirstChild("Head")
     if not head then return end
 
+    -- Hapus bubble lama di kepala player itu
     if head:FindFirstChild("RiserOverhead") then
         head.RiserOverhead:Destroy()
     end
@@ -398,7 +396,7 @@ local function createOverheadBubble(displayName, text, senderUserId)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.5, 0)
-    bb.MaxDistance = 0
+    bb.MaxDistance = 0  -- unlimited
     bb.Parent = head
 
     local f = Instance.new("Frame")
@@ -444,17 +442,15 @@ local function createOverheadBubble(displayName, text, senderUserId)
     end)
 end
 
-print("[RISER] 3: helpers ready")
-
 -- ============================================
 -- SPLASH
 -- ============================================
 local SplashGui = Instance.new("ScreenGui")
 SplashGui.Name = "RiserSplash"
-SplashGui.Parent = TargetGui
-SplashGui.IgnoreGuiInset = true
 SplashGui.ResetOnSpawn = false
+SplashGui.IgnoreGuiInset = true
 SplashGui.DisplayOrder = 999
+SplashGui.Parent = TargetGui
 
 local SplashOverlay = Instance.new("Frame")
 SplashOverlay.Size = UDim2.new(1, 0, 1, 0)
@@ -504,7 +500,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.5.1"
+SplashSub.Text = "VERSION v8.5"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -563,8 +559,6 @@ SpStrokeInner.Color = Color3.fromRGB(255, 255, 255)
 SpStrokeInner.Transparency = 0.4
 SpStrokeInner.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 SpStrokeInner.Parent = SplashOk
-
-print("[RISER] 4: splash created, parent =", SplashGui.Parent and SplashGui.Parent.Name or "NIL")
 
 -- ============================================
 -- MAIN UI
@@ -1587,7 +1581,7 @@ RefreshBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SETTINGS TAB (CHAT AS + ESP)
+-- SETTINGS TAB (dengan CHAT AS + ESP)
 -- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
 SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -1809,7 +1803,7 @@ RGBToggleBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- ESP SECTION
+-- ESP SECTION (di dalam Settings)
 -- ============================================
 local ESPDivider = Instance.new("Frame")
 ESPDivider.Size = UDim2.new(1, -60, 0, 1)
@@ -1829,6 +1823,7 @@ ESPTitle.TextSize = 11
 ESPTitle.TextXAlignment = Enum.TextXAlignment.Left
 ESPTitle.Parent = SettingsScroll
 
+-- Toggle ESP
 local ESPToggleBtn = Instance.new("TextButton")
 ESPToggleBtn.Size = UDim2.new(1, -60, 0, 32)
 ESPToggleBtn.Position = UDim2.new(0, 30, 0, 325)
@@ -1857,6 +1852,7 @@ ESPToggleBtn.Activated:Connect(function()
     refreshAllEsp()
 end)
 
+-- Toggle Username
 local UsernameToggleBtn = Instance.new("TextButton")
 UsernameToggleBtn.Size = UDim2.new(1, -60, 0, 32)
 UsernameToggleBtn.Position = UDim2.new(0, 30, 0, 364)
@@ -1893,6 +1889,7 @@ UsernameToggleBtn.Activated:Connect(function()
     end
 end)
 
+-- Player counter
 local CountLabel = Instance.new("TextLabel")
 CountLabel.Name = "EspCountLabel"
 CountLabel.Size = UDim2.new(1, -60, 0, 16)
@@ -2385,6 +2382,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             end
         end)
 
+        -- HANDLER BALAS (v8.2): tanpa CaptureFocus, tanpa CursorPosition
         ReplyInline.Activated:Connect(function()
             local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
             local preview10 = string.sub(replyText, 1, 10)
@@ -2499,7 +2497,6 @@ end)
 -- START + POLLING
 -- ============================================
 local function startChatSystem()
-    print("[RISER] 5: startChatSystem called")
     SplashGui:Destroy()
     ScreenGui.Enabled = true
     IsFullyLoaded = true
@@ -2533,6 +2530,7 @@ local function startChatSystem()
         end
     end)
 
+    -- Init ESP: hook player & refresh
     for _, plr in ipairs(Players:GetPlayers()) do hookPlayer(plr) end
     table.insert(ESP_CONNECTIONS, Players.PlayerAdded:Connect(hookPlayer))
     table.insert(ESP_CONNECTIONS, Players.PlayerRemoving:Connect(removeEspTag))
@@ -2582,6 +2580,4 @@ ScreenGui.AncestryChanged:Connect(function(_, parent)
     end
 end)
 
-print("[RISER] 6: connecting splash OK")
-SplashOk.MouseButton1Click:Connect(startChatSystem)
-print("[RISER] 7: done — splash should be visible")
+SplashOk.Activated:Connect(startChatSystem)
