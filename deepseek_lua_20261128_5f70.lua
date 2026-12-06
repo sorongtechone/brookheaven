@@ -86,7 +86,30 @@ local ESP_ACTIVE = true
 local SHOW_USERNAME = true
 local ESP_TAGS = {}         -- [player] = BillboardGui
 local ESP_CONNECTIONS = {}
+-- ============================================
+-- SPOOF STATE (by NAME)
+-- ============================================
+local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
+local SpoofUserId = LocalPlayer.UserId
+local Registry = {}
 
+local function refreshPlayerRegistry()
+    Registry = {}
+    table.insert(Registry, {
+        Name = LocalPlayer.DisplayName or LocalPlayer.Name,
+        Id = LocalPlayer.UserId,
+    })
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer then
+            table.insert(Registry, {
+                Name = plr.DisplayName or plr.Name,
+                Id = plr.UserId,
+            })
+        end
+    end
+end
+
+refreshPlayerRegistry()
 -- ============================================
 -- RGB + RP NAME STATE
 -- ============================================
@@ -148,7 +171,6 @@ local FirebaseURL = "https://riserchat-b8295-default-rtdb.asia-southeast1.fireba
 -- ============================================
 -- CHAT IDENTITY
 -- ============================================
-local ChatAsName = LocalPlayer.DisplayName or LocalPlayer.Name
 local ChatAvatarId = LocalPlayer.UserId
 
 -- ============================================
@@ -341,7 +363,9 @@ end
 local function createOverheadBubble(displayName, text, senderUserId)
     -- Cari player pengirim (prioritas UserId, fallback nama)
     local targetPlr = findPlayerByDisplayName(displayName, senderUserId)
-    if not targetPlr then return end
+    if not targetPlr and displayName == ChatAsName then
+        targetPlr = LocalPlayer
+    end
     if not targetPlr.Character then return end
     local head = targetPlr.Character:FindFirstChild("Head")
     if not head then return end
@@ -1635,7 +1659,184 @@ ESPDivider.Position = UDim2.new(0, 30, 0, 145)
 ESPDivider.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
 ESPDivider.BorderSizePixel = 0
 ESPDivider.Parent = SettingsScroll
+-- ============================================
+-- SPOOF SECTION (Chat As)
+-- ============================================
+local SpoofDivider = Instance.new("Frame")
+SpoofDivider.Size = UDim2.new(1, -60, 0, 1)
+SpoofDivider.Position = UDim2.new(0, 30, 0, 295)
+SpoofDivider.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
+SpoofDivider.BorderSizePixel = 0
+SpoofDivider.Parent = SettingsScroll
 
+local SpoofTitle = Instance.new("TextLabel")
+SpoofTitle.Size = UDim2.new(1, -60, 0, 20)
+SpoofTitle.Position = UDim2.new(0, 30, 0, 308)
+SpoofTitle.BackgroundTransparency = 1
+SpoofTitle.Text = "CHAT AS (SPOOF NAMA)"
+SpoofTitle.TextColor3 = CurrentThemeColor
+SpoofTitle.Font = Enum.Font.GothamBold
+SpoofTitle.TextSize = 11
+SpoofTitle.TextXAlignment = Enum.TextXAlignment.Left
+SpoofTitle.Parent = SettingsScroll
+
+local DropdownBtn = Instance.new("TextButton")
+DropdownBtn.Size = UDim2.new(1, -60, 0, 32)
+DropdownBtn.Position = UDim2.new(0, 30, 0, 335)
+DropdownBtn.BackgroundColor3 = SecondaryBG
+DropdownBtn.Text = "  " .. ChatAsName .. "  ▼"
+DropdownBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+DropdownBtn.Font = Enum.Font.GothamBold
+DropdownBtn.TextSize = 11
+DropdownBtn.TextXAlignment = Enum.TextXAlignment.Left
+DropdownBtn.Parent = SettingsScroll
+
+local DBCorner = Instance.new("UICorner")
+DBCorner.CornerRadius = UDim.new(0, 8)
+DBCorner.Parent = DropdownBtn
+
+local DBStroke = Instance.new("UIStroke")
+DBStroke.Thickness = 1.5
+DBStroke.Color = CurrentThemeColor
+DBStroke.Parent = DropdownBtn
+
+local DropdownList = Instance.new("ScrollingFrame")
+DropdownList.Size = UDim2.new(1, -60, 0, 90)
+DropdownList.Position = UDim2.new(0, 30, 0, 372)
+DropdownList.BackgroundColor3 = SecondaryBG
+DropdownList.BorderSizePixel = 0
+DropdownList.Visible = false
+DropdownList.ZIndex = 20
+DropdownList.CanvasSize = UDim2.new(0, 0, 0, 0)
+DropdownList.ScrollBarThickness = 3
+DropdownList.Parent = SettingsScroll
+
+local DLCorner = Instance.new("UICorner")
+DLCorner.CornerRadius = UDim.new(0, 8)
+DLCorner.Parent = DropdownList
+
+local DLStroke = Instance.new("UIStroke")
+DLStroke.Thickness = 1.5
+DLStroke.Color = CurrentThemeColor
+DLStroke.Parent = DropdownList
+
+local DLList = Instance.new("UIListLayout")
+DLList.SortOrder = Enum.SortOrder.LayoutOrder
+DLList.Padding = UDim.new(0, 2)
+DLList.Parent = DropdownList
+
+local function selectChatAs(name, id)
+    ChatAsName = name
+    SpoofUserId = id or UserId
+    DropdownBtn.Text = "  " .. name .. "  ▼"
+    DropdownList.Visible = false
+end
+
+local function rebuildDropdown()
+    for _, child in ipairs(DropdownList:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+
+    refreshPlayerRegistry()
+
+    for _, entry in ipairs(Registry) do
+        local Item = Instance.new("TextButton")
+        Item.Size = UDim2.new(1, 0, 0, 26)
+        Item.BackgroundColor3 = SecondaryBG
+        Item.BackgroundTransparency = 1
+        Item.Text = "  " .. entry.Name
+        Item.TextColor3 = Color3.fromRGB(255, 255, 255)
+        Item.Font = Enum.Font.Gotham
+        Item.TextSize = 11
+        Item.TextXAlignment = Enum.TextXAlignment.Left
+        Item.ZIndex = 21
+        Item.Parent = DropdownList
+        Item.Activated:Connect(function()
+            selectChatAs(entry.Name, entry.Id)
+        end)
+    end
+
+    task.delay(0.1, function()
+        if DropdownList and DropdownList.Parent then
+            DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 10)
+        end
+    end)
+end
+
+rebuildDropdown()
+
+DropdownBtn.Activated:Connect(function()
+    DropdownList.Visible = not DropdownList.Visible
+    if DropdownList.Visible then
+        rebuildDropdown()
+    end
+end)
+
+Players.PlayerAdded:Connect(function()
+    task.wait(0.5)
+    rebuildDropdown()
+end)
+Players.PlayerRemoving:Connect(function()
+    task.wait(0.3)
+    rebuildDropdown()
+end)
+
+-- Manual input
+local ManualTitle = Instance.new("TextLabel")
+ManualTitle.Size = UDim2.new(1, -60, 0, 16)
+ManualTitle.Position = UDim2.new(0, 30, 0, 472)
+ManualTitle.BackgroundTransparency = 1
+ManualTitle.Text = "Manual: nama bebas (overhead fallback ke kepala kamu)"
+ManualTitle.TextColor3 = Color3.fromRGB(200, 200, 200)
+ManualTitle.Font = Enum.Font.Gotham
+ManualTitle.TextSize = 10
+ManualTitle.TextXAlignment = Enum.TextXAlignment.Left
+ManualTitle.Parent = SettingsScroll
+
+local ManualName = Instance.new("TextBox")
+ManualName.Size = UDim2.new(0.7, -30, 0, 30)
+ManualName.Position = UDim2.new(0, 30, 0, 490)
+ManualName.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+ManualName.PlaceholderText = "Nama palsu..."
+ManualName.PlaceholderColor3 = Color3.fromRGB(120, 120, 130)
+ManualName.Text = ""
+ManualName.TextColor3 = Color3.fromRGB(255, 255, 255)
+ManualName.Font = Enum.Font.Gotham
+ManualName.TextSize = 12
+ManualName.Parent = SettingsScroll
+
+local MNCorner = Instance.new("UICorner")
+MNCorner.CornerRadius = UDim.new(0, 8)
+MNCorner.Parent = ManualName
+
+local MNStroke = Instance.new("UIStroke")
+MNStroke.Thickness = 1.5
+MNStroke.Color = CurrentThemeColor
+MNStroke.Parent = ManualName
+
+local SaveManualBtn = Instance.new("TextButton")
+SaveManualBtn.Size = UDim2.new(0, 100, 0, 30)
+SaveManualBtn.Position = UDim2.new(1, -130, 0, 490)
+SaveManualBtn.BackgroundColor3 = CurrentThemeColor
+SaveManualBtn.Text = "Simpan"
+SaveManualBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SaveManualBtn.Font = Enum.Font.GothamBold
+SaveManualBtn.TextSize = 12
+SaveManualBtn.Parent = SettingsScroll
+
+local SMCorner = Instance.new("UICorner")
+SMCorner.CornerRadius = UDim.new(0, 8)
+SMCorner.Parent = SaveManualBtn
+
+SaveManualBtn.Activated:Connect(function()
+    if ManualName.Text ~= "" then
+        selectChatAs(ManualName.Text, UserId)
+        ManualName.Text = ""
+    end
+end)
+
+-- Update CanvasSize SettingsScroll biar muat semua
+SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 540)
 local ESPTitle = Instance.new("TextLabel")
 ESPTitle.Size = UDim2.new(1, -60, 0, 20)
 ESPTitle.Position = UDim2.new(0, 30, 0, 158)
@@ -2261,15 +2462,14 @@ sendMessage = function(message, isSystemMsg)
     if isSystemMsg then
         addMessageToUI(nil, message, nil, true, false)
     else
-        addMessageToUI(ChatAsName, message, ChatAvatarId, false, false)
+        addMessageToUI(ChatAsName, message, SpoofUserId, false, false)
     end
-    TextBox.Text = ""
 
     local payload = HttpService:JSONEncode({
         Sender = isSystemMsg and "SYSTEM" or ChatAsName,
         Text = message,
         Timestamp = os.time(),
-        UserId = isSystemMsg and 0 or ChatAvatarId,
+        UserId = isSystemMsg and 0 or SpoofUserId,
         IsSystem = isSystemMsg or false
     })
 
