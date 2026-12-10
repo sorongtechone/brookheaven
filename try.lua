@@ -798,6 +798,16 @@ AboutTabBtn.TextSize = 10
 AboutTabBtn.ZIndex = 50
 AboutTabBtn.Parent = TabContainer
 
+local EmotesTabBtn = Instance.new("TextButton")
+EmotesTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
+EmotesTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
+EmotesTabBtn.BackgroundTransparency = 1
+EmotesTabBtn.Text = "EMOTES"
+EmotesTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+EmotesTabBtn.Font = Enum.Font.GothamBold
+EmotesTabBtn.TextSize = 10
+EmotesTabBtn.ZIndex = 50
+EmotesTabBtn.Parent = TabContainer
 -- ============================================
 -- CHAT TAB
 -- ============================================
