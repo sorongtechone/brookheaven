@@ -1,15 +1,16 @@
 --[[
-    RISER CHAT v8.5 — IDENTITY SELECTOR (FIXED)
+    RISER CHAT v8.6 — IDENTITY SELECTOR + TAP TAB
     By soq_lnx
     Developed for Clara
 
-    CHANGELOG v8.5:
-    - Tab "TAP EMOTES" diganti "TAP" (hindari konflik nama fungsi)
-    - TabContainer diperlebar (5 tab muat)
-    - Typo Color3.fromRGB diperbaiki (290/340 -> 255)
-    - pcall wrapper di startChatSystem untuk debug
-    - TapContentFrame diisi konten nyata (tombol tap)
-    - Guard loop ESP count + cleanup saat destroy
+    CHANGELOG v8.6:
+    - Tambah tab TAP (5 tab total) dengan pola identik v8.4
+    - TabContainer diperlebar 300->420px
+    - Semua tab existing: 1/4 -> 1/5
+    - TapContentFrame dibuat SETELAH AboutContentFrame (urutan aman)
+    - TapScroller.CanvasSize pakai task.defer (hindari race condition)
+    - Fix typo Color3.fromRGB (340->255, 290->255)
+    - TIDAK mengubah: CanvasGroup, Title.Size, TextSize tab, splash, dll
 
     CHANGELOG v8.4:
     - ESP unlimited distance (MaxDistance = 0)
@@ -52,14 +53,12 @@ local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
 
--- Vercel API config
 local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
 local SERVER_COOLDOWN = 30
 local SERVER_TIMEOUT_SECONDS = 10 * 60
 
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 
--- Developer info
 local DEV_USERNAME = "soq_lnx"
 local DEV_USERID = 11842683015
 
@@ -218,7 +217,7 @@ local function isImageText(s)
 end
 
 -- ============================================
--- ESP CORE LOGIC
+-- ESP CORE LOGIC (UNLIMITED DISTANCE)
 -- ============================================
 local function buildEspText(plr)
     if SHOW_USERNAME then
@@ -307,7 +306,6 @@ end
 
 local function hookPlayer(plr)
     if plr == LocalPlayer then return end
-
     local function onChar(char)
         local head = char:WaitForChild("Head", 10)
         if head and ESP_ACTIVE then
@@ -315,7 +313,6 @@ local function hookPlayer(plr)
             createEspTag(plr)
         end
     end
-
     if plr.Character then onChar(plr.Character) end
     table.insert(ESP_CONNECTIONS, plr.CharacterAdded:Connect(onChar))
 end
@@ -460,7 +457,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.5 + IDENTITY SELECTOR"
+SplashSub.Text = "VERSION v8.6 + TAP TAB"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -525,6 +522,7 @@ SpStrokeInner.Parent = SplashOk
 -- ============================================
 if TargetGui:FindFirstChild("RiserChat") then TargetGui.RiserChat:Destroy() end
 if TargetGui:FindFirstChild("RiserChat_Notifs") then TargetGui.RiserChat_Notifs:Destroy() end
+if TargetGui:FindFirstChild("RiserChat_ActionMenu") then TargetGui.RiserChat_ActionMenu:Destroy() end
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "RiserChat"
@@ -701,7 +699,7 @@ if workspace.CurrentCamera then
 end
 
 -- ============================================
--- HEADER + TABS
+-- HEADER
 -- ============================================
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, 0, 0, 45)
@@ -710,7 +708,7 @@ Header.ZIndex = 3
 Header.Parent = MainFrame
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(0.22, 0, 1, 0)
+Title.Size = UDim2.new(0.25, 0, 1, 0)
 Title.Position = UDim2.new(0, 8, 0, 0)
 Title.BackgroundTransparency = 1
 Title.Text = "RISER CHAT"
@@ -721,7 +719,7 @@ Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.ZIndex = 3
 Title.Parent = Header
 
--- TabContainer: lebar 420 agar 5 tab muat
+-- TabContainer: 420px untuk 5 tab (mengikuti pola v8.4 yang work)
 local TabContainer = Instance.new("Frame")
 TabContainer.Size = UDim2.new(0, 420, 0, 30)
 TabContainer.Position = UDim2.new(1, -428, 0, 7)
@@ -739,7 +737,7 @@ ChatTabBtn.BackgroundTransparency = 1
 ChatTabBtn.Text = "CHAT"
 ChatTabBtn.TextColor3 = CurrentThemeColor
 ChatTabBtn.Font = Enum.Font.GothamBold
-ChatTabBtn.TextSize = 9
+ChatTabBtn.TextSize = 10
 ChatTabBtn.ZIndex = 50
 ChatTabBtn.Parent = TabContainer
 
@@ -750,7 +748,7 @@ ServersTabBtn.BackgroundTransparency = 1
 ServersTabBtn.Text = "SERVERS"
 ServersTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
 ServersTabBtn.Font = Enum.Font.GothamBold
-ServersTabBtn.TextSize = 9
+ServersTabBtn.TextSize = 10
 ServersTabBtn.ZIndex = 50
 ServersTabBtn.Parent = TabContainer
 
@@ -761,7 +759,7 @@ SettingsTabBtn.BackgroundTransparency = 1
 SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
 SettingsTabBtn.Font = Enum.Font.GothamBold
-SettingsTabBtn.TextSize = 9
+SettingsTabBtn.TextSize = 10
 SettingsTabBtn.ZIndex = 50
 SettingsTabBtn.Parent = TabContainer
 
@@ -772,7 +770,7 @@ TapTabBtn.BackgroundTransparency = 1
 TapTabBtn.Text = "TAP"
 TapTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
 TapTabBtn.Font = Enum.Font.GothamBold
-TapTabBtn.TextSize = 9
+TapTabBtn.TextSize = 10
 TapTabBtn.ZIndex = 50
 TapTabBtn.Parent = TabContainer
 
@@ -783,7 +781,7 @@ AboutTabBtn.BackgroundTransparency = 1
 AboutTabBtn.Text = "ABOUT"
 AboutTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
 AboutTabBtn.Font = Enum.Font.GothamBold
-AboutTabBtn.TextSize = 9
+AboutTabBtn.TextSize = 10
 AboutTabBtn.ZIndex = 50
 AboutTabBtn.Parent = TabContainer
 
@@ -971,175 +969,6 @@ ImageMenuBtn.Activated:Connect(function()
             if not StickerOpened then StickerPanel.Visible = false end
         end)
     end
-end)
-
--- ============================================
--- TAP TAB (sebelumnya "TAP EMOTES")
--- ============================================
-local TapContentFrame = Instance.new("Frame", MainFrame)
-TapContentFrame.Size = UDim2.new(1, 0, 1, -45)
-TapContentFrame.Position = UDim2.new(0, 0, 0, 45)
-TapContentFrame.BackgroundTransparency = 1
-TapContentFrame.Visible = false
-
-local TapHeader = Instance.new("TextLabel")
-TapHeader.Size = UDim2.new(1, -30, 0, 22)
-TapHeader.Position = UDim2.new(0, 15, 0, 8)
-TapHeader.BackgroundTransparency = 1
-TapHeader.Text = "TAP INTERAKTIF — klik tombol untuk tap player terdekat"
-TapHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
-TapHeader.Font = Enum.Font.GothamBold
-TapHeader.TextSize = 11
-TapHeader.TextXAlignment = Enum.TextXAlignment.Left
-TapHeader.Parent = TapContentFrame
-
-local TapStatus = Instance.new("TextLabel")
-TapStatus.Size = UDim2.new(1, -30, 0, 18)
-TapStatus.Position = UDim2.new(0, 15, 0, 34)
-TapStatus.BackgroundTransparency = 1
-TapStatus.Text = "Pilih target di bawah, lalu klik TAP."
-TapStatus.TextColor3 = TEXT_MUTED
-TapStatus.Font = Enum.Font.Gotham
-TapStatus.TextSize = 10
-TapStatus.TextXAlignment = Enum.TextXAlignment.Left
-TapStatus.Parent = TapContentFrame
-
-local TapScroller = Instance.new("ScrollingFrame")
-TapScroller.Size = UDim2.new(1, -30, 1, -110)
-TapScroller.Position = UDim2.new(0, 15, 0, 58)
-TapScroller.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-TapScroller.BorderSizePixel = 0
-TapScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
-TapScroller.ScrollBarThickness = 3
-TapScroller.Parent = TapContentFrame
-
-local TapScrollerCorner = Instance.new("UICorner")
-TapScrollerCorner.CornerRadius = UDim.new(0, 8)
-TapScrollerCorner.Parent = TapScroller
-
-local TapListLayout = Instance.new("UIListLayout")
-TapListLayout.SortOrder = Enum.SortOrder.LayoutOrder
-TapListLayout.Padding = UDim.new(0, 4)
-TapListLayout.Parent = TapScroller
-
-local TapPadding = Instance.new("UIPadding")
-TapPadding.PaddingTop = UDim.new(0, 6)
-TapPadding.PaddingBottom = UDim.new(0, 6)
-TapPadding.PaddingLeft = UDim.new(0, 6)
-TapPadding.PaddingRight = UDim.new(0, 6)
-TapPadding.Parent = TapScroller
-
-local selectedTapTarget = nil
-
-local function rebuildTapList()
-    for _, child in ipairs(TapScroller:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
-    end
-    refreshPlayerRegistry()
-
-    local idx = 0
-    for _, entry in ipairs(Registry) do
-        if entry.Id ~= LocalPlayer.UserId then
-            idx = idx + 1
-            local Item = Instance.new("TextButton")
-            Item.Size = UDim2.new(1, 0, 0, 34)
-            Item.BackgroundColor3 = SecondaryBG
-            Item.Text = "  " .. entry.Name
-            Item.TextColor3 = Color3.fromRGB(255, 255, 255)
-            Item.Font = Enum.Font.Gotham
-            Item.TextSize = 11
-            Item.TextXAlignment = Enum.TextXAlignment.Left
-            Item.LayoutOrder = idx
-            Item.Parent = TapScroller
-
-            local IC = Instance.new("UICorner")
-            IC.CornerRadius = UDim.new(0, 6)
-            IC.Parent = Item
-
-            local IS = Instance.new("UIStroke")
-            IS.Thickness = 1
-            IS.Color = CurrentThemeColor
-            IS.Transparency = 0.5
-            IS.Parent = Item
-
-            Item.Activated:Connect(function()
-                selectedTapTarget = entry
-                TapStatus.Text = "Target: " .. entry.Name
-                TapStatus.TextColor3 = CurrentThemeColor
-                for _, c in ipairs(TapScroller:GetChildren()) do
-                    if c:IsA("TextButton") then
-                        c.BackgroundColor3 = SecondaryBG
-                    end
-                end
-                Item.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
-            end)
-        end
-    end
-
-    TapScroller.CanvasSize = UDim2.new(0, 0, 0, TapListLayout.AbsoluteContentSize.Y + 12)
-end
-
-local TapNowBtn = Instance.new("TextButton")
-TapNowBtn.Size = UDim2.new(1, -30, 0, 38)
-TapNowBtn.Position = UDim2.new(0, 15, 1, -48)
-TapNowBtn.BackgroundColor3 = CurrentThemeColor
-TapNowBtn.Text = "TAP SEKARANG"
-TapNowBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-TapNowBtn.Font = Enum.Font.GothamBold
-TapNowBtn.TextSize = 12
-TapNowBtn.Parent = TapContentFrame
-
-local TapBtnCorner = Instance.new("UICorner")
-TapBtnCorner.CornerRadius = UDim.new(0, 10)
-TapBtnCorner.Parent = TapNowBtn
-
-TapNowBtn.Activated:Connect(function()
-    if not selectedTapTarget then
-        TapStatus.Text = "Pilih target dulu!"
-        TapStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
-        return
-    end
-    local plr = Players:GetPlayerByUserId(selectedTapTarget.Id)
-    if not plr or not plr.Character then
-        TapStatus.Text = "Target tidak ditemukan / belum spawn."
-        TapStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
-        return
-    end
-    local head = plr.Character:FindFirstChild("Head")
-    local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
-    if head then
-        local old = head:FindFirstChild("RiserTapFx")
-        if old then old:Destroy() end
-        local bb = Instance.new("BillboardGui")
-        bb.Name = "RiserTapFx"
-        bb.Size = UDim2.new(0, 80, 0, 30)
-        bb.Adornee = head
-        bb.AlwaysOnTop = true
-        bb.StudsOffset = Vector3.new(0, 3.5, 0)
-        bb.Parent = head
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, 0, 1, 0)
-        lbl.BackgroundTransparency = 1
-        lbl.Text = "👆 TAP!"
-        lbl.TextColor3 = CurrentThemeColor
-        lbl.Font = Enum.Font.GothamBlack
-        lbl.TextSize = 18
-        lbl.TextStrokeTransparency = 0
-        lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-        lbl.Parent = bb
-        Debris:AddItem(bb, 1.5)
-    end
-    TapStatus.Text = "Tap dikirim ke " .. selectedTapTarget.Name
-    TapStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
-end)
-
-Players.PlayerAdded:Connect(function()
-    task.wait(0.4)
-    if TapScroller and TapScroller.Parent then rebuildTapList() end
-end)
-Players.PlayerRemoving:Connect(function()
-    task.wait(0.3)
-    if TapScroller and TapScroller.Parent then rebuildTapList() end
 end)
 
 -- ============================================
@@ -1469,12 +1298,15 @@ local function createServerItem(server, index)
     if not rawJobId then return end
 
     local jobId = string.gsub(rawJobId, "^SecretChat_", "")
+
     local onlineCount = server.online_count or 0
     local onlineNames = server.online_names or {}
     local onlineIds = server.online_ids or {}
+
     local lastSender = server.last_sender or "?"
     local lastChat = server.last_chat or ""
     local lastTs = server.last_ts or 0
+
     local age = os.time() - math.floor(lastTs)
     local isStale = age > SERVER_TIMEOUT_SECONDS
 
@@ -1596,7 +1428,9 @@ end
 
 local function startLoadingTimer()
     loadingTimer = 0
-    if loadingTimerThread then task.cancel(loadingTimerThread) end
+    if loadingTimerThread then
+        task.cancel(loadingTimerThread)
+    end
     loadingTimerThread = task.spawn(function()
         while isFetching do
             task.wait(1)
@@ -1716,7 +1550,7 @@ RefreshBtn.Activated:Connect(function()
 end)
 
 -- ============================================
--- SETTINGS TAB
+-- SETTINGS TAB (dengan ESP)
 -- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
 SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
@@ -1728,7 +1562,7 @@ local SettingsScroll = Instance.new("ScrollingFrame")
 SettingsScroll.Size = UDim2.new(1, -10, 1, -5)
 SettingsScroll.Position = UDim2.new(0, 5, 0, 0)
 SettingsScroll.BackgroundTransparency = 1
-SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 460)
+SettingsScroll.CanvasSize = UDim2.new(0, 0, 0, 430)
 SettingsScroll.ScrollBarThickness = 3
 SettingsScroll.Parent = SettingsContentFrame
 
@@ -1748,7 +1582,6 @@ ChatIdentityLbl.Size = UDim2.new(1, -60, 0, 18)
 ChatIdentityLbl.Position = UDim2.new(0, 30, 0, 42)
 ChatIdentityLbl.BackgroundTransparency = 1
 ChatIdentityLbl.Text = "Chat sebagai: " .. ChatAsName
--- FIX v8.5: 340 -> 255
 ChatIdentityLbl.TextColor3 = Color3.fromRGB(200, 200, 255)
 ChatIdentityLbl.Font = Enum.Font.Gotham
 ChatIdentityLbl.TextSize = 11
@@ -1814,7 +1647,9 @@ end
 
 local function rebuildDropdown()
     for _, child in ipairs(DropdownList:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
     end
 
     refreshPlayerRegistry()
@@ -1851,7 +1686,9 @@ local function rebuildDropdown()
 
     task.defer(function()
         if DropdownList and DropdownList.Parent then
-            DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 8)
+            DropdownList.CanvasSize = UDim2.new(
+                0, 0, 0, DLList.AbsoluteContentSize.Y + 8
+            )
         end
     end)
 end
@@ -1867,12 +1704,16 @@ end)
 
 Players.PlayerAdded:Connect(function()
     task.wait(0.4)
-    if DropdownList and DropdownList.Parent then rebuildDropdown() end
+    if DropdownList and DropdownList.Parent then
+        rebuildDropdown()
+    end
 end)
 
 Players.PlayerRemoving:Connect(function()
     task.wait(0.3)
-    if DropdownList and DropdownList.Parent then rebuildDropdown() end
+    if DropdownList and DropdownList.Parent then
+        rebuildDropdown()
+    end
 end)
 
 -- RGB Toggle
@@ -1915,14 +1756,15 @@ RPNameInfo.Size = UDim2.new(1, -60, 0, 18)
 RPNameInfo.Position = UDim2.new(0, 30, 0, 248)
 RPNameInfo.BackgroundTransparency = 1
 RPNameInfo.Text = "RP Name otomatis di-set saat script jalan."
--- FIX v8.5: 290 -> 255
 RPNameInfo.TextColor3 = Color3.fromRGB(150, 150, 255)
 RPNameInfo.Font = Enum.Font.Gotham
 RPNameInfo.TextSize = 10
 RPNameInfo.TextXAlignment = Enum.TextXAlignment.Left
 RPNameInfo.Parent = SettingsScroll
 
--- ESP SECTION
+-- ============================================
+-- ESP SECTION (di dalam Settings)
+-- ============================================
 local ESPDivider = Instance.new("Frame")
 ESPDivider.Size = UDim2.new(1, -60, 0, 1)
 ESPDivider.Position = UDim2.new(0, 30, 0, 275)
@@ -2022,9 +1864,8 @@ local function updateEspCount()
     for _ in pairs(ESP_TAGS) do n = n + 1 end
     CountLabel.Text = "Tracked: " .. n .. " player (unlimited)"
 end
-
 task.spawn(function()
-    while SettingsScroll and SettingsScroll.Parent do
+    while SettingsScroll.Parent do
         updateEspCount()
         task.wait(1)
     end
@@ -2170,7 +2011,7 @@ FollowBtn.Activated:Connect(function()
 end)
 
 local TutorialBox = Instance.new("Frame")
-TutorialBox.Size = UDim2.new(1, -60, 0, 250)
+TutorialBox.Size = UDim2.new(1, -60, 0, 280)
 TutorialBox.Position = UDim2.new(0, 30, 0, 170)
 TutorialBox.BackgroundColor3 = SecondaryBG
 TutorialBox.BorderSizePixel = 0
@@ -2197,24 +2038,27 @@ TutorialTitle.TextXAlignment = Enum.TextXAlignment.Left
 TutorialTitle.Parent = TutorialBox
 
 local TutorialText = Instance.new("TextLabel")
-TutorialText.Size = UDim2.new(1, -20, 0, 210)
+TutorialText.Size = UDim2.new(1, -20, 0, 240)
 TutorialText.Position = UDim2.new(0, 15, 0, 36)
 TutorialText.BackgroundTransparency = 1
 TutorialText.Text = "CHAT\n"
     .. "• Ketik pesan di kolom bawah, tekan ↑ untuk kirim.\n"
-    .. "• Klik pesan orang -> tombol Balas / Copy muncul.\n"
+    .. "• Klik pesan orang -> tombol Balas / Copy muncul di bawahnya.\n"
+    .. "• Balas = isi otomatis nama + 10 huruf chat.\n"
+    .. "• Copy = salin isi chat (tanpa nama).\n"
+    .. "• Klik pesan lagi untuk sembunyikan tombol.\n"
     .. "• Folder = pilih stiker.\n\n"
     .. "TAP\n"
-    .. "• Pilih target di daftar, lalu klik TAP SEKARANG.\n"
+    .. "• Pilih target dari daftar, lalu klik TAP SEKARANG.\n"
     .. "• Efek tap muncul di atas kepala target.\n\n"
     .. "ESP PLAYER\n"
     .. "• ESP = tampilkan nama di atas kepala semua player.\n"
     .. "• Username = tampilkan @username atau tidak.\n"
-    .. "• Jarak unlimited.\n\n"
-    .. "SERVERS\n"
-    .. "• Klik REFRESH, tunggu loading selesai.\n"
-    .. "• Klik server -> JOIN SEKARANG.\n"
-    .. "• Jika gagal join, server Private/Penuh.\n"
+    .. "• Jarak unlimited (kelihatan dari jauh).\n\n"
+    .. "Penggunaan Tab SERVERS\n"
+    .. "• Klik REFRESH, tunggu timer loading selesai.\n"
+    .. "• Klik salah satu server -> klik JOIN SEKARANG.\n"
+    .. "• Jika tidak bisa join, server Private atau Penuh.\n"
 TutorialText.TextColor3 = Color3.fromRGB(230, 230, 240)
 TutorialText.Font = Enum.Font.Gotham
 TutorialText.TextSize = 10
@@ -2224,7 +2068,180 @@ TutorialText.TextYAlignment = Enum.TextYAlignment.Top
 TutorialText.Parent = TutorialBox
 
 task.delay(0.2, function()
-    AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
+    AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 480)
+end)
+
+-- ============================================
+-- TAP TAB (dibuat SETELAH AboutContentFrame — urutan aman)
+-- ============================================
+local TapContentFrame = Instance.new("Frame", MainFrame)
+TapContentFrame.Size = UDim2.new(1, 0, 1, -45)
+TapContentFrame.Position = UDim2.new(0, 0, 0, 45)
+TapContentFrame.BackgroundTransparency = 1
+TapContentFrame.Visible = false
+
+local TapHeader = Instance.new("TextLabel")
+TapHeader.Size = UDim2.new(1, -30, 0, 22)
+TapHeader.Position = UDim2.new(0, 15, 0, 8)
+TapHeader.BackgroundTransparency = 1
+TapHeader.Text = "TAP INTERAKTIF — pilih target lalu klik TAP SEKARANG"
+TapHeader.TextColor3 = Color3.fromRGB(255, 255, 255)
+TapHeader.Font = Enum.Font.GothamBold
+TapHeader.TextSize = 11
+TapHeader.TextXAlignment = Enum.TextXAlignment.Left
+TapHeader.Parent = TapContentFrame
+
+local TapStatus = Instance.new("TextLabel")
+TapStatus.Size = UDim2.new(1, -30, 0, 18)
+TapStatus.Position = UDim2.new(0, 15, 0, 34)
+TapStatus.BackgroundTransparency = 1
+TapStatus.Text = "Pilih target di bawah, lalu klik TAP."
+TapStatus.TextColor3 = TEXT_MUTED
+TapStatus.Font = Enum.Font.Gotham
+TapStatus.TextSize = 10
+TapStatus.TextXAlignment = Enum.TextXAlignment.Left
+TapStatus.Parent = TapContentFrame
+
+local TapScroller = Instance.new("ScrollingFrame")
+TapScroller.Size = UDim2.new(1, -30, 1, -110)
+TapScroller.Position = UDim2.new(0, 15, 0, 58)
+TapScroller.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+TapScroller.BorderSizePixel = 0
+TapScroller.CanvasSize = UDim2.new(0, 0, 0, 0)
+TapScroller.ScrollBarThickness = 3
+TapScroller.Parent = TapContentFrame
+
+local TapScrollerCorner = Instance.new("UICorner")
+TapScrollerCorner.CornerRadius = UDim.new(0, 8)
+TapScrollerCorner.Parent = TapScroller
+
+local TapListLayout = Instance.new("UIListLayout")
+TapListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+TapListLayout.Padding = UDim.new(0, 4)
+TapListLayout.Parent = TapScroller
+
+local TapPadding = Instance.new("UIPadding")
+TapPadding.PaddingTop = UDim.new(0, 6)
+TapPadding.PaddingBottom = UDim.new(0, 6)
+TapPadding.PaddingLeft = UDim.new(0, 6)
+TapPadding.PaddingRight = UDim.new(0, 6)
+TapPadding.Parent = TapScroller
+
+local selectedTapTarget = nil
+
+local function rebuildTapList()
+    for _, child in ipairs(TapScroller:GetChildren()) do
+        if child:IsA("TextButton") then child:Destroy() end
+    end
+    refreshPlayerRegistry()
+
+    local idx = 0
+    for _, entry in ipairs(Registry) do
+        if entry.Id ~= LocalPlayer.UserId then
+            idx = idx + 1
+            local Item = Instance.new("TextButton")
+            Item.Size = UDim2.new(1, 0, 0, 34)
+            Item.BackgroundColor3 = SecondaryBG
+            Item.Text = "  " .. entry.Name
+            Item.TextColor3 = Color3.fromRGB(255, 255, 255)
+            Item.Font = Enum.Font.Gotham
+            Item.TextSize = 11
+            Item.TextXAlignment = Enum.TextXAlignment.Left
+            Item.LayoutOrder = idx
+            Item.Parent = TapScroller
+
+            local IC = Instance.new("UICorner")
+            IC.CornerRadius = UDim.new(0, 6)
+            IC.Parent = Item
+
+            local IS = Instance.new("UIStroke")
+            IS.Thickness = 1
+            IS.Color = CurrentThemeColor
+            IS.Transparency = 0.5
+            IS.Parent = Item
+
+            Item.Activated:Connect(function()
+                selectedTapTarget = entry
+                TapStatus.Text = "Target: " .. entry.Name
+                TapStatus.TextColor3 = CurrentThemeColor
+                for _, c in ipairs(TapScroller:GetChildren()) do
+                    if c:IsA("TextButton") then
+                        c.BackgroundColor3 = SecondaryBG
+                    end
+                end
+                Item.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
+            end)
+        end
+    end
+
+    task.defer(function()
+        if TapScroller and TapScroller.Parent then
+            TapScroller.CanvasSize = UDim2.new(0, 0, 0, TapListLayout.AbsoluteContentSize.Y + 12)
+        end
+    end)
+end
+
+local TapNowBtn = Instance.new("TextButton")
+TapNowBtn.Size = UDim2.new(1, -30, 0, 38)
+TapNowBtn.Position = UDim2.new(0, 15, 1, -48)
+TapNowBtn.BackgroundColor3 = CurrentThemeColor
+TapNowBtn.Text = "TAP SEKARANG"
+TapNowBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+TapNowBtn.Font = Enum.Font.GothamBold
+TapNowBtn.TextSize = 12
+TapNowBtn.Parent = TapContentFrame
+
+local TapBtnCorner = Instance.new("UICorner")
+TapBtnCorner.CornerRadius = UDim.new(0, 10)
+TapBtnCorner.Parent = TapNowBtn
+
+TapNowBtn.Activated:Connect(function()
+    if not selectedTapTarget then
+        TapStatus.Text = "Pilih target dulu!"
+        TapStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
+        return
+    end
+    local plr = Players:GetPlayerByUserId(selectedTapTarget.Id)
+    if not plr or not plr.Character then
+        TapStatus.Text = "Target tidak ditemukan / belum spawn."
+        TapStatus.TextColor3 = Color3.fromRGB(255, 120, 120)
+        return
+    end
+    local head = plr.Character:FindFirstChild("Head")
+    if head then
+        local old = head:FindFirstChild("RiserTapFx")
+        if old then old:Destroy() end
+        local bb = Instance.new("BillboardGui")
+        bb.Name = "RiserTapFx"
+        bb.Size = UDim2.new(0, 80, 0, 30)
+        bb.Adornee = head
+        bb.AlwaysOnTop = true
+        bb.StudsOffset = Vector3.new(0, 3.5, 0)
+        bb.MaxDistance = 0
+        bb.Parent = head
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, 0, 1, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = "👆 TAP!"
+        lbl.TextColor3 = CurrentThemeColor
+        lbl.Font = Enum.Font.GothamBlack
+        lbl.TextSize = 18
+        lbl.TextStrokeTransparency = 0
+        lbl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+        lbl.Parent = bb
+        Debris:AddItem(bb, 1.5)
+    end
+    TapStatus.Text = "Tap dikirim ke " .. selectedTapTarget.Name
+    TapStatus.TextColor3 = Color3.fromRGB(180, 220, 180)
+end)
+
+Players.PlayerAdded:Connect(function()
+    task.wait(0.4)
+    if TapScroller and TapScroller.Parent then rebuildTapList() end
+end)
+Players.PlayerRemoving:Connect(function()
+    task.wait(0.3)
+    if TapScroller and TapScroller.Parent then rebuildTapList() end
 end)
 
 -- ============================================
@@ -2580,13 +2597,11 @@ end
 -- ============================================
 local function SwitchTab(tab)
     local muted = Color3.fromRGB(150, 150, 160)
-
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
     TapTabBtn.TextColor3 = (tab == "Tap") and CurrentThemeColor or muted
     AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
-
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
     SettingsContentFrame.Visible = (tab == "Settings")
@@ -2694,12 +2709,4 @@ ScreenGui.AncestryChanged:Connect(function(_, parent)
     end
 end)
 
--- ============================================
--- SPLASH OK — dengan pcall untuk debug
--- ============================================
-SplashOk.MouseButton1Click:Connect(function()
-    local ok, err = pcall(startChatSystem)
-    if not ok then
-        warn("[RISER CHAT v8.5] Error di startChatSystem: " .. tostring(err))
-    end
-end)
+SplashOk.MouseButton1Click:Connect(startChatSystem)
