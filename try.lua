@@ -781,16 +781,16 @@ ServersTabBtn.TextSize = 9
 ServersTabBtn.ZIndex = 50
 ServersTabBtn.Parent = TabContainer
 
-local EmoteTabBtn = Instance.new("TextButton")
-EmoteTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-EmoteTabBtn.Position = UDim2.new(2/5, 0, 0, 0)
-EmoteTabBtn.BackgroundTransparency = 1
-EmoteTabBtn.Text = "EMOTE"
-EmoteTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
-EmoteTabBtn.Font = Enum.Font.GothamBold
-EmoteTabBtn.TextSize = 9
-EmoteTabBtn.ZIndex = 50
-EmoteTabBtn.Parent = TabContainer
+local MemotsTabBtn = Instance.new("TextButton")
+MemotsTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
+MemotsTabBtn.Position = UDim2.new(2/5, 0, 0, 0)
+MemotsTabBtn.BackgroundTransparency = 1
+MemotsTabBtn.Text = "MEMOTS"
+MemotsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+MemotsTabBtn.Font = Enum.Font.GothamBold
+MemotsTabBtn.TextSize = 9
+MemotsTabBtn.ZIndex = 50
+MemotsTabBtn.Parent = TabContainer
 
 local SettingsTabBtn = Instance.new("TextButton")
 SettingsTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
@@ -1084,27 +1084,27 @@ SrvStatus.Parent = ServersContentFrame
 -- ============================================
 -- EMOTE TAB (EMPTY PLACEHOLDER)
 -- ============================================
-local EmoteContentFrame = Instance.new("Frame", MainFrame)
-EmoteContentFrame.Size = UDim2.new(1, 0, 1, -45)
-EmoteContentFrame.Position = UDim2.new(0, 0, 0, 45)
-EmoteContentFrame.BackgroundTransparency = 1
-EmoteContentFrame.Visible = false
+local MemotsContentFrame = Instance.new("Frame", MainFrame)
+MemotsContentFrame.Size = UDim2.new(1, 0, 1, -45)
+MemotsContentFrame.Position = UDim2.new(0, 0, 0, 45)
+MemotsContentFrame.BackgroundTransparency = 1
+MemotsContentFrame.Visible = false
 
-local EmotePlaceholder = Instance.new("TextLabel")
-EmotePlaceholder.Size = UDim2.new(1, -60, 1, -60)
-EmotePlaceholder.Position = UDim2.new(0, 30, 0, 20)
-EmotePlaceholder.BackgroundColor3 = SecondaryBG
-EmotePlaceholder.BackgroundTransparency = 0.7
-EmotePlaceholder.Text = "EMOTE TAB\n\n(Coming Soon)\n\nThis tab will be used for emote features."
-EmotePlaceholder.TextColor3 = Color3.fromRGB(150, 150, 160)
-EmotePlaceholder.Font = Enum.Font.GothamMedium
-EmotePlaceholder.TextSize = 14
-EmotePlaceholder.TextWrapped = true
-EmotePlaceholder.Parent = EmoteContentFrame
+local MemotsPlaceholder = Instance.new("TextLabel")
+MemotsPlaceholder.Size = UDim2.new(1, -60, 1, -60)
+MemotsPlaceholder.Position = UDim2.new(0, 30, 0, 20)
+MemotsPlaceholder.BackgroundColor3 = SecondaryBG
+MemotsPlaceholder.BackgroundTransparency = 0.7
+MemotsPlaceholder.Text = "EMOTE TAB\n\n(Coming Soon)\n\nThis tab will be used for emote features."
+MemotsPlaceholder.TextColor3 = Color3.fromRGB(150, 150, 160)
+MemotsPlaceholder.Font = Enum.Font.GothamMedium
+MemotsPlaceholder.TextSize = 14
+MemotsPlaceholder.TextWrapped = true
+MemotsPlaceholder.Parent = MemotsContentFrame
 
-local EmotePlaceholderCorner = Instance.new("UICorner")
-EmotePlaceholderCorner.CornerRadius = UDim.new(0, 12)
-EmotePlaceholderCorner.Parent = EmotePlaceholder
+local MemotsPlaceholderCorner = Instance.new("UICorner")
+MemotsPlaceholderCorner.CornerRadius = UDim.new(0, 12)
+MemotsPlaceholderCorner.Parent = MemotsPlaceholder
 
 -- ============================================
 -- CONFIRM JOIN DIALOG
@@ -2486,19 +2486,19 @@ local function SwitchTab(tab)
     local muted = Color3.fromRGB(150, 150, 160)
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
-    EmoteTabBtn.TextColor3 = (tab == "Emote") and CurrentThemeColor or muted
+    MemotsTabBtn.TextColor3 = (tab == "Memots") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
     AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
-    EmoteContentFrame.Visible = (tab == "Emote")
+    MemotsContentFrame.Visible = (tab == "Memots")
     SettingsContentFrame.Visible = (tab == "Settings")
     AboutContentFrame.Visible = (tab == "About")
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
 ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
-EmoteTabBtn.Activated:Connect(function() SwitchTab("Emote") end)
+MemotsTabBtn.Activated:Connect(function() SwitchTab("Memots") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
 AboutTabBtn.Activated:Connect(function() SwitchTab("About") end)
 
