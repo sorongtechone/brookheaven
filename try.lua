@@ -2095,7 +2095,16 @@ TutorialText.Parent = TutorialBox
 task.delay(0.2, function()
     AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
 end)
-
+-- ============================================
+-- EMOTE TAB (EMPTY)
+-- ============================================
+local EmoteContentFrame = Instance.new("Frame")
+EmoteContentFrame.Name = "EmoteContentFrame"
+EmoteContentFrame.Size = UDim2.new(1, 0, 1, -45)
+EmoteContentFrame.Position = UDim2.new(0, 0, 0, 45)
+EmoteContentFrame.BackgroundTransparency = 1
+EmoteContentFrame.Visible = false
+EmoteContentFrame.Parent = MainFrame
 -- ============================================
 -- NOTIF POPUP
 -- ============================================
