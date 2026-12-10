@@ -342,10 +342,12 @@ end
 -- OVERHEAD BUBBLE HELPERS
 -- ============================================
 local function findPlayerByDisplayName(displayName, senderUserId)
+    -- Prioritas 1: cocokkan UserId (paling akurat)
     if senderUserId and senderUserId > 0 then
         local plr = Players:GetPlayerByUserId(senderUserId)
         if plr then return plr end
     end
+    -- Prioritas 2: cocokkan display name / username
     if not displayName or displayName == "" then return nil end
     for _, plr in ipairs(Players:GetPlayers()) do
         local dn = plr.DisplayName or plr.Name
@@ -358,12 +360,14 @@ local function findPlayerByDisplayName(displayName, senderUserId)
 end
 
 local function createOverheadBubble(displayName, text, senderUserId)
+    -- Cari player pengirim (prioritas UserId, fallback nama)
     local targetPlr = findPlayerByDisplayName(displayName, senderUserId)
     if not targetPlr then return end
     if not targetPlr.Character then return end
     local head = targetPlr.Character:FindFirstChild("Head")
     if not head then return end
 
+    -- Hapus bubble lama di kepala player itu
     if head:FindFirstChild("RiserOverhead") then
         head.RiserOverhead:Destroy()
     end
@@ -374,7 +378,7 @@ local function createOverheadBubble(displayName, text, senderUserId)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.5, 0)
-    bb.MaxDistance = 0
+    bb.MaxDistance = 0  -- unlimited
     bb.Parent = head
 
     local f = Instance.new("Frame")
@@ -741,8 +745,8 @@ Title.ZIndex = 3
 Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(0, 380, 0, 30)
-TabContainer.Position = UDim2.new(1, -390, 0, 7)
+TabContainer.Size = UDim2.new(0, 300, 0, 30)
+TabContainer.Position = UDim2.new(1, -310, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
 TabContainer.ZIndex = 3
 TabContainer.Parent = Header
@@ -751,10 +755,8 @@ local TCInfo = Instance.new("UICorner")
 TCInfo.CornerRadius = UDim.new(0, 8)
 TCInfo.Parent = TabContainer
 
--- Tab buttons: CHAT | SERVERS | EMOTE | SETTINGS | ABOUT
 local ChatTabBtn = Instance.new("TextButton")
 ChatTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-ChatTabBtn.Position = UDim2.new(0/5, 0, 0, 0)
 ChatTabBtn.BackgroundTransparency = 1
 ChatTabBtn.Text = "CHAT"
 ChatTabBtn.TextColor3 = CurrentThemeColor
@@ -774,20 +776,9 @@ ServersTabBtn.TextSize = 10
 ServersTabBtn.ZIndex = 50
 ServersTabBtn.Parent = TabContainer
 
-local EmoteTabBtn = Instance.new("TextButton")
-EmoteTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-EmoteTabBtn.Position = UDim2.new(2/5, 0, 0, 0)
-EmoteTabBtn.BackgroundTransparency = 1
-EmoteTabBtn.Text = "EMOTE"
-EmoteTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
-EmoteTabBtn.Font = Enum.Font.GothamBold
-EmoteTabBtn.TextSize = 10
-EmoteTabBtn.ZIndex = 50
-EmoteTabBtn.Parent = TabContainer
-
 local SettingsTabBtn = Instance.new("TextButton")
 SettingsTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-SettingsTabBtn.Position = UDim2.new(3/5, 0, 0, 0)
+SettingsTabBtn.Position = UDim2.new(2/5, 0, 0, 0)
 SettingsTabBtn.BackgroundTransparency = 1
 SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -798,7 +789,7 @@ SettingsTabBtn.Parent = TabContainer
 
 local AboutTabBtn = Instance.new("TextButton")
 AboutTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-AboutTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
+AboutTabBtn.Position = UDim2.new(3/5, 0, 0, 0)
 AboutTabBtn.BackgroundTransparency = 1
 AboutTabBtn.Text = "ABOUT"
 AboutTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -807,6 +798,16 @@ AboutTabBtn.TextSize = 10
 AboutTabBtn.ZIndex = 50
 AboutTabBtn.Parent = TabContainer
 
+local EmoteTabBtn = Instance.new("TextButton")
+EmoteTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
+EmoteTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
+EmoteTabBtn.BackgroundTransparency = 1
+EmoteTabBtn.Text = "EMOTE"
+EmoteTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+EmoteTabBtn.Font = Enum.Font.GothamBold
+EmoteTabBtn.TextSize = 10
+EmoteTabBtn.ZIndex = 50
+EmoteTabBtn.Parent = TabContainer
 -- ============================================
 -- CHAT TAB
 -- ============================================
@@ -1570,15 +1571,6 @@ RefreshBtn.Activated:Connect(function()
     if isFetching or refreshCooldownActive then return end
     loadServers()
 end)
-
--- ============================================
--- EMOTE TAB (KOSONG — SIAP DIISI)
--- ============================================
-local EmoteContentFrame = Instance.new("Frame", MainFrame)
-EmoteContentFrame.Size = UDim2.new(1, 0, 1, -45)
-EmoteContentFrame.Position = UDim2.new(0, 0, 0, 45)
-EmoteContentFrame.BackgroundTransparency = 1
-EmoteContentFrame.Visible = false
 
 -- ============================================
 -- SETTINGS TAB (dengan ESP)
@@ -2462,21 +2454,21 @@ local function SwitchTab(tab)
     local muted = Color3.fromRGB(150, 150, 160)
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
-    EmoteTabBtn.TextColor3 = (tab == "Emote") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
     AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
+    EmoteTabBtn.TextColor3 = (tab == "Emote") and CurrentThemeColor or muted
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
-    EmoteContentFrame.Visible = (tab == "Emote")
     SettingsContentFrame.Visible = (tab == "Settings")
     AboutContentFrame.Visible = (tab == "About")
+    EmoteContentFrame.Visible = (tab == "Emote")
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
 ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
-EmoteTabBtn.Activated:Connect(function() SwitchTab("Emote") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
 AboutTabBtn.Activated:Connect(function() SwitchTab("About") end)
+EmoteTabBtn.Activated:Connect(function() SwitchTab("Emote") end)
 
 SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
 TextBox.FocusLost:Connect(function(enterPressed)
