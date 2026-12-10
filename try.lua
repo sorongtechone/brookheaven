@@ -1,13 +1,7 @@
 --[[
-    RISER CHAT v8.5 — EMOTE TAB EDITION
+    RISER CHAT v8.4 — IDENTITY SELECTOR
     By soq_lnx
     Developed for Clara
-
-    CHANGELOG v8.5:
-    - Tab EMOTE baru (play / stop / auto-reset saat respawn)
-    - TabContainer diperlebar (5 tab tidak terpotong)
-    - Emote list auto-update CanvasSize
-    - Tombol STOP EMOTE + feedback karakter belum siap
 
     CHANGELOG v8.4:
     - ESP unlimited distance (MaxDistance = 0, slider jarak dihapus)
@@ -90,7 +84,7 @@ local DEV_USERID = 11842683015
 -- ============================================
 local ESP_ACTIVE = true
 local SHOW_USERNAME = true
-local ESP_TAGS = {}
+local ESP_TAGS = {}         -- [player] = BillboardGui
 local ESP_CONNECTIONS = {}
 
 -- ============================================
@@ -268,7 +262,7 @@ local function createEspTag(plr)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.0, 0)
-    bb.MaxDistance = 0
+    bb.MaxDistance = 0  -- 0 = unlimited
     bb.Parent = head
 
     local f = Instance.new("Frame")
@@ -484,7 +478,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.5 + EMOTE TAB"
+SplashSub.Text = "VERSION v8.4 + IDENTITY SELECTOR"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -746,7 +740,6 @@ Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.ZIndex = 3
 Title.Parent = Header
 
--- TabContainer diperlebar untuk 5 tab
 local TabContainer = Instance.new("Frame")
 TabContainer.Size = UDim2.new(0, 380, 0, 30)
 TabContainer.Position = UDim2.new(1, -390, 0, 7)
@@ -758,7 +751,7 @@ local TCInfo = Instance.new("UICorner")
 TCInfo.CornerRadius = UDim.new(0, 8)
 TCInfo.Parent = TabContainer
 
--- Urutan: CHAT (0) | SERVERS (1) | SETTINGS (2) | ABOUT (3) | EMOTE (4)
+-- Tab buttons: CHAT | SERVERS | EMOTE | SETTINGS | ABOUT
 local ChatTabBtn = Instance.new("TextButton")
 ChatTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
 ChatTabBtn.Position = UDim2.new(0/5, 0, 0, 0)
@@ -781,9 +774,20 @@ ServersTabBtn.TextSize = 10
 ServersTabBtn.ZIndex = 50
 ServersTabBtn.Parent = TabContainer
 
+local EmoteTabBtn = Instance.new("TextButton")
+EmoteTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
+EmoteTabBtn.Position = UDim2.new(2/5, 0, 0, 0)
+EmoteTabBtn.BackgroundTransparency = 1
+EmoteTabBtn.Text = "EMOTE"
+EmoteTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+EmoteTabBtn.Font = Enum.Font.GothamBold
+EmoteTabBtn.TextSize = 10
+EmoteTabBtn.ZIndex = 50
+EmoteTabBtn.Parent = TabContainer
+
 local SettingsTabBtn = Instance.new("TextButton")
 SettingsTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-SettingsTabBtn.Position = UDim2.new(2/5, 0, 0, 0)
+SettingsTabBtn.Position = UDim2.new(3/5, 0, 0, 0)
 SettingsTabBtn.BackgroundTransparency = 1
 SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -794,7 +798,7 @@ SettingsTabBtn.Parent = TabContainer
 
 local AboutTabBtn = Instance.new("TextButton")
 AboutTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-AboutTabBtn.Position = UDim2.new(3/5, 0, 0, 0)
+AboutTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
 AboutTabBtn.BackgroundTransparency = 1
 AboutTabBtn.Text = "ABOUT"
 AboutTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -802,17 +806,6 @@ AboutTabBtn.Font = Enum.Font.GothamBold
 AboutTabBtn.TextSize = 10
 AboutTabBtn.ZIndex = 50
 AboutTabBtn.Parent = TabContainer
-
-local EmoteTabBtn = Instance.new("TextButton")
-EmoteTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-EmoteTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
-EmoteTabBtn.BackgroundTransparency = 1
-EmoteTabBtn.Text = "EMOTE"
-EmoteTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
-EmoteTabBtn.Font = Enum.Font.GothamBold
-EmoteTabBtn.TextSize = 10
-EmoteTabBtn.ZIndex = 50
-EmoteTabBtn.Parent = TabContainer
 
 -- ============================================
 -- CHAT TAB
@@ -1579,6 +1572,15 @@ RefreshBtn.Activated:Connect(function()
 end)
 
 -- ============================================
+-- EMOTE TAB (KOSONG — SIAP DIISI)
+-- ============================================
+local EmoteContentFrame = Instance.new("Frame", MainFrame)
+EmoteContentFrame.Size = UDim2.new(1, 0, 1, -45)
+EmoteContentFrame.Position = UDim2.new(0, 0, 0, 45)
+EmoteContentFrame.BackgroundTransparency = 1
+EmoteContentFrame.Visible = false
+
+-- ============================================
 -- SETTINGS TAB (dengan ESP)
 -- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
@@ -2082,10 +2084,6 @@ TutorialText.Text = "CHAT\n"
     .. "• Copy = salin isi chat (tanpa nama).\n"
     .. "• Klik pesan lagi untuk sembunyikan tombol.\n"
     .. "• Folder = pilih stiker.\n\n"
-    .. "EMOTE\n"
-    .. "• Klik nama emote untuk memutar animasi.\n"
-    .. "• STOP EMOTE untuk menghentikan.\n"
-    .. "• Emote auto-reset saat respawn.\n\n"
     .. "ESP PLAYER\n"
     .. "• ESP = tampilkan nama di atas kepala semua player.\n"
     .. "• Username = tampilkan @username atau tidak.\n"
@@ -2104,160 +2102,6 @@ TutorialText.Parent = TutorialBox
 
 task.delay(0.2, function()
     AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
-end)
-
--- ============================================
--- EMOTE TAB (v8.5)
--- ============================================
-local EmoteContentFrame = Instance.new("Frame", MainFrame)
-EmoteContentFrame.Size = UDim2.new(1, 0, 1, -45)
-EmoteContentFrame.Position = UDim2.new(0, 0, 0, 45)
-EmoteContentFrame.BackgroundTransparency = 1
-EmoteContentFrame.Visible = false
-
-local EmoteScroll = Instance.new("ScrollingFrame")
-EmoteScroll.Size = UDim2.new(1, -10, 1, -10)
-EmoteScroll.Position = UDim2.new(0, 5, 0, 5)
-EmoteScroll.BackgroundTransparency = 1
-EmoteScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-EmoteScroll.ScrollBarThickness = 3
-EmoteScroll.Parent = EmoteContentFrame
-
-local EmotePadding = Instance.new("UIPadding")
-EmotePadding.PaddingTop = UDim.new(0, 8)
-EmotePadding.PaddingBottom = UDim.new(0, 8)
-EmotePadding.PaddingLeft = UDim.new(0, 8)
-EmotePadding.PaddingRight = UDim.new(0, 8)
-EmotePadding.Parent = EmoteScroll
-
-local EmoteList = Instance.new("UIListLayout")
-EmoteList.SortOrder = Enum.SortOrder.LayoutOrder
-EmoteList.Padding = UDim.new(0, 6)
-EmoteList.Parent = EmoteScroll
-
--- Header EMOTE LIST
-local EmoteHeader = Instance.new("TextLabel")
-EmoteHeader.Size = UDim2.new(1, 0, 0, 22)
-EmoteHeader.LayoutOrder = 0
-EmoteHeader.BackgroundTransparency = 1
-EmoteHeader.Text = "EMOTE LIST"
-EmoteHeader.TextColor3 = CurrentThemeColor
-EmoteHeader.Font = Enum.Font.GothamBold
-EmoteHeader.TextSize = 12
-EmoteHeader.TextXAlignment = Enum.TextXAlignment.Left
-EmoteHeader.Parent = EmoteScroll
-
--- Tombol STOP EMOTE
-local StopEmoteBtn = Instance.new("TextButton")
-StopEmoteBtn.Size = UDim2.new(1, 0, 0, 32)
-StopEmoteBtn.LayoutOrder = 1
-StopEmoteBtn.BackgroundColor3 = Color3.fromRGB(45, 20, 35)
-StopEmoteBtn.Text = "  ⏹ STOP EMOTE"
-StopEmoteBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-StopEmoteBtn.Font = Enum.Font.GothamBold
-StopEmoteBtn.TextSize = 11
-StopEmoteBtn.TextXAlignment = Enum.TextXAlignment.Left
-StopEmoteBtn.Parent = EmoteScroll
-
-local SEC = Instance.new("UICorner")
-SEC.CornerRadius = UDim.new(0, 8)
-SEC.Parent = StopEmoteBtn
-
-local SES = Instance.new("UIStroke")
-SES.Thickness = 1.5
-SES.Color = Color3.fromRGB(220, 80, 80)
-SES.Parent = StopEmoteBtn
-
--- Daftar emote (Asset ID animasi Roblox)
-local EmoteIDs = {
-    {Name = "Wave",     Id = 128777973},
-    {Name = "Point",    Id = 128853357},
-    {Name = "Dance",    Id = 182435998},
-    {Name = "Laugh",    Id = 129423131},
-    {Name = "Cheer",    Id = 129423030},
-    {Name = "Salute",   Id = 128846220},
-}
-
-local currentEmoteTrack = nil
-
-local function playEmote(animId)
-    local char = LocalPlayer.Character
-    if not char then
-        addMessageToUI(nil, "Karakter belum siap, coba lagi.", nil, true, false)
-        return
-    end
-    local hum = char:FindFirstChildOfClass("Humanoid")
-    if not hum then
-        addMessageToUI(nil, "Humanoid belum ada, coba lagi.", nil, true, false)
-        return
-    end
-    local animator = hum:FindFirstChildOfClass("Animator")
-    if not animator then
-        animator = Instance.new("Animator")
-        animator.Parent = hum
-    end
-
-    if currentEmoteTrack then
-        pcall(function() currentEmoteTrack:Stop(0.1) end)
-        currentEmoteTrack = nil
-    end
-
-    local anim = Instance.new("Animation")
-    anim.AnimationId = "rbxassetid://" .. tostring(animId)
-    local ok, track = pcall(function() return animator:LoadAnimation(anim) end)
-    if ok and track then
-        track.Priority = Enum.AnimationPriority.Action4
-        track:Play(0.1)
-        currentEmoteTrack = track
-    else
-        addMessageToUI(nil, "Gagal memutar emote (ID tidak valid).", nil, true, false)
-    end
-end
-
-StopEmoteBtn.Activated:Connect(function()
-    if currentEmoteTrack then
-        pcall(function() currentEmoteTrack:Stop(0.1) end)
-        currentEmoteTrack = nil
-    end
-end)
-
-for i, emote in ipairs(EmoteIDs) do
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 38)
-    btn.LayoutOrder = i + 1
-    btn.BackgroundColor3 = SecondaryBG
-    btn.Text = "  " .. emote.Name
-    btn.TextColor3 = Color3.fromRGB(255, 255, 255)
-    btn.Font = Enum.Font.GothamBold
-    btn.TextSize = 12
-    btn.TextXAlignment = Enum.TextXAlignment.Left
-    btn.Parent = EmoteScroll
-
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 8)
-    c.Parent = btn
-
-    local s = Instance.new("UIStroke")
-    s.Thickness = 1.5
-    s.Color = CurrentThemeColor
-    s.Transparency = 0.4
-    s.Parent = btn
-
-    btn.Activated:Connect(function()
-        playEmote(emote.Id)
-    end)
-end
-
--- Auto-update CanvasSize
-local function updateEmoteScrollSize()
-    EmoteScroll.CanvasSize = UDim2.new(0, 0, 0, EmoteList.AbsoluteContentSize.Y + 20)
-end
-EmoteList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(updateEmoteScrollSize)
-task.defer(updateEmoteScrollSize)
-
--- Reset emote track saat respawn
-LocalPlayer.CharacterAdded:Connect(function()
-    currentEmoteTrack = nil
 end)
 
 -- ============================================
@@ -2525,6 +2369,7 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             end
         end)
 
+        -- HANDLER BALAS (v8.2): tanpa CaptureFocus, tanpa CursorPosition
         ReplyInline.Activated:Connect(function()
             local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
             local preview10 = string.sub(replyText, 1, 10)
@@ -2617,22 +2462,21 @@ local function SwitchTab(tab)
     local muted = Color3.fromRGB(150, 150, 160)
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
+    EmoteTabBtn.TextColor3 = (tab == "Emote") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
     AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
-    EmoteTabBtn.TextColor3 = (tab == "Emote") and CurrentThemeColor or muted
-
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
+    EmoteContentFrame.Visible = (tab == "Emote")
     SettingsContentFrame.Visible = (tab == "Settings")
     AboutContentFrame.Visible = (tab == "About")
-    EmoteContentFrame.Visible = (tab == "Emote")
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
 ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
+EmoteTabBtn.Activated:Connect(function() SwitchTab("Emote") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
 AboutTabBtn.Activated:Connect(function() SwitchTab("About") end)
-EmoteTabBtn.Activated:Connect(function() SwitchTab("Emote") end)
 
 SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
 TextBox.FocusLost:Connect(function(enterPressed)
