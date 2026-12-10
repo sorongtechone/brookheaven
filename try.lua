@@ -756,7 +756,7 @@ TCInfo.CornerRadius = UDim.new(0, 8)
 TCInfo.Parent = TabContainer
 
 local ChatTabBtn = Instance.new("TextButton")
-ChatTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
+ChatTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
 ChatTabBtn.BackgroundTransparency = 1
 ChatTabBtn.Text = "CHAT"
 ChatTabBtn.TextColor3 = CurrentThemeColor
@@ -766,8 +766,8 @@ ChatTabBtn.ZIndex = 50
 ChatTabBtn.Parent = TabContainer
 
 local ServersTabBtn = Instance.new("TextButton")
-ServersTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-ServersTabBtn.Position = UDim2.new(1/5, 0, 0, 0)
+ServersTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+ServersTabBtn.Position = UDim2.new(1/4, 0, 0, 0)
 ServersTabBtn.BackgroundTransparency = 1
 ServersTabBtn.Text = "SERVERS"
 ServersTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -777,8 +777,8 @@ ServersTabBtn.ZIndex = 50
 ServersTabBtn.Parent = TabContainer
 
 local SettingsTabBtn = Instance.new("TextButton")
-SettingsTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-SettingsTabBtn.Position = UDim2.new(2/5, 0, 0, 0)
+SettingsTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+SettingsTabBtn.Position = UDim2.new(2/4, 0, 0, 0)
 SettingsTabBtn.BackgroundTransparency = 1
 SettingsTabBtn.Text = "SETTINGS"
 SettingsTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -788,8 +788,8 @@ SettingsTabBtn.ZIndex = 50
 SettingsTabBtn.Parent = TabContainer
 
 local AboutTabBtn = Instance.new("TextButton")
-AboutTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-AboutTabBtn.Position = UDim2.new(3/5, 0, 0, 0)
+AboutTabBtn.Size = UDim2.new(1/4, 0, 1, 0)
+AboutTabBtn.Position = UDim2.new(3/4, 0, 0, 0)
 AboutTabBtn.BackgroundTransparency = 1
 AboutTabBtn.Text = "ABOUT"
 AboutTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -798,16 +798,6 @@ AboutTabBtn.TextSize = 10
 AboutTabBtn.ZIndex = 50
 AboutTabBtn.Parent = TabContainer
 
-local EmoteTabBtn = Instance.new("TextButton")
-EmoteTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-EmoteTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
-EmoteTabBtn.BackgroundTransparency = 1
-EmoteTabBtn.Text = "EMOTE"
-EmoteTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
-EmoteTabBtn.Font = Enum.Font.GothamBold
-EmoteTabBtn.TextSize = 10
-EmoteTabBtn.ZIndex = 50
-EmoteTabBtn.Parent = TabContainer
 -- ============================================
 -- CHAT TAB
 -- ============================================
@@ -2095,16 +2085,7 @@ TutorialText.Parent = TutorialBox
 task.delay(0.2, function()
     AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
 end)
--- ============================================
--- EMOTE TAB (EMPTY)
--- ============================================
-local EmoteContentFrame = Instance.new("Frame")
-EmoteContentFrame.Name = "EmoteContentFrame"
-EmoteContentFrame.Size = UDim2.new(1, 0, 1, -45)
-EmoteContentFrame.Position = UDim2.new(0, 0, 0, 45)
-EmoteContentFrame.BackgroundTransparency = 1
-EmoteContentFrame.Visible = false
-EmoteContentFrame.Parent = MainFrame
+
 -- ============================================
 -- NOTIF POPUP
 -- ============================================
@@ -2465,19 +2446,16 @@ local function SwitchTab(tab)
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
     AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
-    EmoteTabBtn.TextColor3 = (tab == "Emote") and CurrentThemeColor or muted
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
     SettingsContentFrame.Visible = (tab == "Settings")
     AboutContentFrame.Visible = (tab == "About")
-    EmoteContentFrame.Visible = (tab == "Emote")
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
 ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
 AboutTabBtn.Activated:Connect(function() SwitchTab("About") end)
-EmoteTabBtn.Activated:Connect(function() SwitchTab("Emote") end)
 
 SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
 TextBox.FocusLost:Connect(function(enterPressed)
