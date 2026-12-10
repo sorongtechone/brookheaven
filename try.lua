@@ -787,9 +787,20 @@ SettingsTabBtn.TextSize = 10
 SettingsTabBtn.ZIndex = 50
 SettingsTabBtn.Parent = TabContainer
 
+local EmmtezzTabBtn = Instance.new("TextButton")
+EmmtezzTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
+EmmtezzTabBtn.Position = UDim2.new(3/5, 0, 0, 0)
+EmmtezzTabBtn.BackgroundTransparency = 1
+EmmtezzTabBtn.Text = "TAP EMOTES"
+EmmtezzTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+EmmtezzTabBtn.Font = Enum.Font.GothamBold
+EmmtezzTabBtn.TextSize = 10
+EmmtezzTabBtn.ZIndex = 50
+EmmtezzTabBtn.Parent = TabContainer
+
 local AboutTabBtn = Instance.new("TextButton")
 AboutTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-AboutTabBtn.Position = UDim2.new(3/5, 0, 0, 0)
+AboutTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
 AboutTabBtn.BackgroundTransparency = 1
 AboutTabBtn.Text = "ABOUT"
 AboutTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
@@ -798,16 +809,7 @@ AboutTabBtn.TextSize = 10
 AboutTabBtn.ZIndex = 50
 AboutTabBtn.Parent = TabContainer
 
-local EmotesTabBtn = Instance.new("TextButton")
-EmotesTabBtn.Size = UDim2.new(1/5, 0, 1, 0)
-EmotesTabBtn.Position = UDim2.new(4/5, 0, 0, 0)
-EmotesTabBtn.BackgroundTransparency = 1
-EmotesTabBtn.Text = "EMOTES"
-EmotesTabBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
-EmotesTabBtn.Font = Enum.Font.GothamBold
-EmotesTabBtn.TextSize = 10
-EmotesTabBtn.ZIndex = 50
-EmotesTabBtn.Parent = TabContainer
+
 -- ============================================
 -- CHAT TAB
 -- ============================================
@@ -997,11 +999,11 @@ end)
 -- EMOTES TAB
 -- ============================================
 
-local EmotesContentFrame = Instance.new("Frame", MainFrame)
-EmotesContentFrame.Size = UDim2.new(1, 0, 1, -45)
-EmotesContentFrame.Position = UDim2.new(0, 0, 0, 45)
-EmotesContentFrame.BackgroundTransparency = 1
-EmotesContentFrame.Visible = false
+local EmmtezzContentFrame = Instance.new("Frame", MainFrame)
+EmmtezzContentFrame.Size = UDim2.new(1, 0, 1, -45)
+EmmtezzContentFrame.Position = UDim2.new(0, 0, 0, 45)
+EmmtezzContentFrame.BackgroundTransparency = 1
+EmmtezzContentFrame.Visible = false
 
 -- ============================================
 -- SERVERS TAB
@@ -2461,24 +2463,25 @@ end
 -- ============================================
 local function SwitchTab(tab)
     local muted = Color3.fromRGB(150, 150, 160)
+
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
     ServersTabBtn.TextColor3 = (tab == "Servers") and CurrentThemeColor or muted
     SettingsTabBtn.TextColor3 = (tab == "Settings") and CurrentThemeColor or muted
+    EmmtezzTabBtn.TextColor3 = (tab == "Emmtezz") and CurrentThemeColor or muted
     AboutTabBtn.TextColor3 = (tab == "About") and CurrentThemeColor or muted
-    EmotesTabBtn.TextColor3 = (tab == "Emotes") and CurrentThemeColor or muted
+
     ChatContentFrame.Visible = (tab == "Chat")
     ServersContentFrame.Visible = (tab == "Servers")
     SettingsContentFrame.Visible = (tab == "Settings")
+    EmmtezzContentFrame.Visible = (tab == "Emmtezz")
     AboutContentFrame.Visible = (tab == "About")
-    EmotesContentFrame.Visible = (tab == "Emotes")
-
 end
 
 ChatTabBtn.Activated:Connect(function() SwitchTab("Chat") end)
 ServersTabBtn.Activated:Connect(function() SwitchTab("Servers") end)
 SettingsTabBtn.Activated:Connect(function() SwitchTab("Settings") end)
+EmmtezzTabBtn.Activated:Connect(function() SwitchTab("Emmtezz") end)
 AboutTabBtn.Activated:Connect(function() SwitchTab("About") end)
-EmotesTabBtn.Activated:Connect(function() SwitchTab("Emotes") end)
 
 SendBtn.Activated:Connect(function() sendMessage(TextBox.Text) end)
 TextBox.FocusLost:Connect(function(enterPressed)
