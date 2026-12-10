@@ -745,7 +745,7 @@ Title.ZIndex = 3
 Title.Parent = Header
 
 local TabContainer = Instance.new("Frame")
-TabContainer.Size = UDim2.new(0, 300, 0, 30)
+TabContainer.Size = UDim2.new(0, 400, 0, 30)
 TabContainer.Position = UDim2.new(1, -310, 0, 7)
 TabContainer.BackgroundColor3 = SecondaryBG
 TabContainer.ZIndex = 3
