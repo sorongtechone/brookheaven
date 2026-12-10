@@ -996,595 +996,608 @@ ImageMenuBtn.Activated:Connect(function()
 end)
 
 
--- ============================================
--- EMOTE CATALOG (INTEGRATED)
--- ============================================
-local AvatarEditorService = game:GetService("AvatarEditorService")
-local RunService = game:GetService("RunService")
+task.spawn(function()
+    local emoteOk, emoteError = xpcall(function()
+    -- ============================================
+    -- EMOTE CATALOG (INTEGRATED)
+    -- ============================================
+    local AvatarEditorService = game:GetService("AvatarEditorService")
+    local RunService = game:GetService("RunService")
 
-local EmoteSettings = { Speed = 1, StopOnMove = true }
-local EmoteSaved = {}
-local EMOTE_SAVE_FILE = "nothing_remotes_CleanSaved.json"
-local EmoteCurrentTrack = nil
-local EmoteLoopConnection = nil
-local EmoteCharacter = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
-local EmoteHumanoid = EmoteCharacter:WaitForChild("Humanoid")
-local EmoteLastPosition = EmoteCharacter:FindFirstChild("HumanoidRootPart")
-    and EmoteCharacter.HumanoidRootPart.Position or Vector3.new()
+    local EmoteSettings = { Speed = 1, StopOnMove = true }
+    local EmoteSaved = {}
+    local EMOTE_SAVE_FILE = "nothing_remotes_CleanSaved.json"
+    local EmoteCurrentTrack = nil
+    local EmoteLoopConnection = nil
+    local EmoteCharacter = LocalPlayer.Character or LocalPlayer.CharacterAdded:Wait()
+    local EmoteHumanoid = EmoteCharacter:WaitForChild("Humanoid")
+    local EmoteLastPosition = EmoteCharacter:FindFirstChild("HumanoidRootPart")
+        and EmoteCharacter.HumanoidRootPart.Position or Vector3.new()
 
-local function loadEmoteSaved()
-    pcall(function()
-        if readfile and isfile and isfile(EMOTE_SAVE_FILE) then
-            local data = HttpService:JSONDecode(readfile(EMOTE_SAVE_FILE))
-            if type(data) == "table" then EmoteSaved = data end
-        end
-    end)
-end
-
-local function saveEmoteSaved()
-    pcall(function()
-        if writefile then
-            writefile(EMOTE_SAVE_FILE, HttpService:JSONEncode(EmoteSaved))
-        end
-    end)
-end
-loadEmoteSaved()
-
-local function stopCurrentEmote()
-    if EmoteCurrentTrack then
-        pcall(function() EmoteCurrentTrack:Stop(0.12) end)
-        EmoteCurrentTrack = nil
-    end
-end
-
-local function playEmote(assetId)
-    if not assetId then return end
-    if not EmoteCharacter or not EmoteHumanoid or EmoteHumanoid.Health <= 0 then return end
-
-    stopCurrentEmote()
-
-    local animator = EmoteHumanoid:FindFirstChildOfClass("Animator")
-    if not animator then
-        animator = Instance.new("Animator")
-        animator.Parent = EmoteHumanoid
+    local function loadEmoteSaved()
+        pcall(function()
+            if readfile and isfile and isfile(EMOTE_SAVE_FILE) then
+                local data = HttpService:JSONDecode(readfile(EMOTE_SAVE_FILE))
+                if type(data) == "table" then EmoteSaved = data end
+            end
+        end)
     end
 
-    local animationId = "rbxassetid://" .. tostring(assetId)
-    local ok, objects = pcall(function()
-        return game:GetObjects(animationId)
-    end)
-    if ok and objects and objects[1] and objects[1]:IsA("Animation") then
-        animationId = objects[1].AnimationId
+    local function saveEmoteSaved()
+        pcall(function()
+            if writefile then
+                writefile(EMOTE_SAVE_FILE, HttpService:JSONEncode(EmoteSaved))
+            end
+        end)
     end
+    loadEmoteSaved()
 
-    local animation = Instance.new("Animation")
-    animation.AnimationId = animationId
-
-    local loaded, track = pcall(function()
-        return animator:LoadAnimation(animation)
-    end)
-    if not loaded or not track then return end
-
-    track.Priority = Enum.AnimationPriority.Action4
-    track.Looped = true
-
-    for _, playing in ipairs(animator:GetPlayingAnimationTracks()) do
-        if playing ~= track and playing.Priority ~= Enum.AnimationPriority.Action4 then
-            pcall(function() playing:Stop(0.1) end)
+    local function stopCurrentEmote()
+        if EmoteCurrentTrack then
+            pcall(function() EmoteCurrentTrack:Stop(0.12) end)
+            EmoteCurrentTrack = nil
         end
     end
 
-    track:Play(0.1, 1, EmoteSettings.Speed)
-    EmoteCurrentTrack = track
-end
+    local function playEmote(assetId)
+        if not assetId then return end
+        if not EmoteCharacter or not EmoteHumanoid or EmoteHumanoid.Health <= 0 then return end
 
-LocalPlayer.CharacterAdded:Connect(function(newCharacter)
-    EmoteCharacter = newCharacter
-    EmoteHumanoid = newCharacter:WaitForChild("Humanoid")
-    local root = newCharacter:WaitForChild("HumanoidRootPart", 5)
-    EmoteLastPosition = root and root.Position or Vector3.new()
-    stopCurrentEmote()
-end)
+        stopCurrentEmote()
 
-EmoteLoopConnection = RunService.RenderStepped:Connect(function()
-    if not EmoteCharacter or not EmoteHumanoid then return end
-    local root = EmoteCharacter:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+        local animator = EmoteHumanoid:FindFirstChildOfClass("Animator")
+        if not animator then
+            animator = Instance.new("Animator")
+            animator.Parent = EmoteHumanoid
+        end
 
-    if EmoteSettings.StopOnMove and EmoteCurrentTrack and EmoteCurrentTrack.IsPlaying then
-        local moved = (root.Position - EmoteLastPosition).Magnitude > 0.1
-        local jumped = EmoteHumanoid:GetState() == Enum.HumanoidStateType.Jumping
-        if moved or jumped then stopCurrentEmote() end
+        local animationId = "rbxassetid://" .. tostring(assetId)
+        local ok, objects = pcall(function()
+            return game:GetObjects(animationId)
+        end)
+        if ok and objects and objects[1] and objects[1]:IsA("Animation") then
+            animationId = objects[1].AnimationId
+        end
+
+        local animation = Instance.new("Animation")
+        animation.AnimationId = animationId
+
+        local loaded, track = pcall(function()
+            return animator:LoadAnimation(animation)
+        end)
+        if not loaded or not track then return end
+
+        track.Priority = Enum.AnimationPriority.Action4
+        track.Looped = true
+
+        for _, playing in ipairs(animator:GetPlayingAnimationTracks()) do
+            if playing ~= track and playing.Priority ~= Enum.AnimationPriority.Action4 then
+                pcall(function() playing:Stop(0.1) end)
+            end
+        end
+
+        track:Play(0.1, 1, EmoteSettings.Speed)
+        EmoteCurrentTrack = track
     end
-    EmoteLastPosition = root.Position
-end)
 
-local EmotePanel = Instance.new("Frame")
-EmotePanel.Name = "EmoteCatalogPanel"
-EmotePanel.Size = UDim2.new(1, -30, 0, 218)
-EmotePanel.Position = UDim2.new(0, 15, 1, 10)
-EmotePanel.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
-EmotePanel.Visible = false
-EmotePanel.ClipsDescendants = true
-EmotePanel.ZIndex = 30
-EmotePanel.Parent = ChatContentFrame
-
-local EmotePanelCorner = Instance.new("UICorner")
-EmotePanelCorner.CornerRadius = UDim.new(0, 10)
-EmotePanelCorner.Parent = EmotePanel
-
-local EmotePanelStroke = Instance.new("UIStroke")
-EmotePanelStroke.Thickness = 1.5
-EmotePanelStroke.Color = CurrentThemeColor
-EmotePanelStroke.Parent = EmotePanel
-
-local EmoteHeader = Instance.new("Frame")
-EmoteHeader.Size = UDim2.new(1, -10, 0, 25)
-EmoteHeader.Position = UDim2.new(0, 5, 0, 3)
-EmoteHeader.BackgroundTransparency = 1
-EmoteHeader.ZIndex = 31
-EmoteHeader.Parent = EmotePanel
-
-local EmoteTitle = Instance.new("TextLabel")
-EmoteTitle.Size = UDim2.new(0.28, 0, 1, 0)
-EmoteTitle.BackgroundTransparency = 1
-EmoteTitle.Text = "EMOTES"
-EmoteTitle.TextColor3 = Color3.fromRGB(230, 230, 235)
-EmoteTitle.Font = Enum.Font.GothamBold
-EmoteTitle.TextSize = 11
-EmoteTitle.TextXAlignment = Enum.TextXAlignment.Left
-EmoteTitle.ZIndex = 32
-EmoteTitle.Parent = EmoteHeader
-
-local EmoteCloseBtn = Instance.new("TextButton")
-EmoteCloseBtn.Size = UDim2.new(0, 25, 0, 23)
-EmoteCloseBtn.Position = UDim2.new(1, -25, 0, 0)
-EmoteCloseBtn.BackgroundColor3 = Color3.fromRGB(130, 45, 55)
-EmoteCloseBtn.Text = "X"
-EmoteCloseBtn.TextColor3 = Color3.new(1, 1, 1)
-EmoteCloseBtn.Font = Enum.Font.GothamBold
-EmoteCloseBtn.TextSize = 11
-EmoteCloseBtn.ZIndex = 32
-EmoteCloseBtn.Parent = EmoteHeader
-
-local EmoteTabs = Instance.new("Frame")
-EmoteTabs.Size = UDim2.new(0.42, 0, 0, 23)
-EmoteTabs.Position = UDim2.new(0.29, 0, 0, 1)
-EmoteTabs.BackgroundTransparency = 1
-EmoteTabs.ZIndex = 31
-EmoteTabs.Parent = EmoteHeader
-
-local EmoteCatalogTab = Instance.new("TextButton")
-EmoteCatalogTab.Size = UDim2.new(0.5, -2, 1, 0)
-EmoteCatalogTab.BackgroundColor3 = SecondaryBG
-EmoteCatalogTab.Text = "Catalog"
-EmoteCatalogTab.TextColor3 = Color3.new(1, 1, 1)
-EmoteCatalogTab.Font = Enum.Font.GothamBold
-EmoteCatalogTab.TextSize = 10
-EmoteCatalogTab.ZIndex = 32
-EmoteCatalogTab.Parent = EmoteTabs
-
-local EmoteSavedTab = Instance.new("TextButton")
-EmoteSavedTab.Size = UDim2.new(0.5, -2, 1, 0)
-EmoteSavedTab.Position = UDim2.new(0.5, 2, 0, 0)
-EmoteSavedTab.BackgroundColor3 = DarkBG
-EmoteSavedTab.Text = "Saved"
-EmoteSavedTab.TextColor3 = Color3.new(1, 1, 1)
-EmoteSavedTab.Font = Enum.Font.GothamBold
-EmoteSavedTab.TextSize = 10
-EmoteSavedTab.ZIndex = 32
-EmoteSavedTab.Parent = EmoteTabs
-
-local EmoteSearch = Instance.new("TextBox")
-EmoteSearch.Size = UDim2.new(0.34, 0, 0, 23)
-EmoteSearch.Position = UDim2.new(0, 5, 0, 32)
-EmoteSearch.BackgroundColor3 = SecondaryBG
-EmoteSearch.PlaceholderText = "Search emote..."
-EmoteSearch.PlaceholderColor3 = TEXT_MUTED
-EmoteSearch.Text = ""
-EmoteSearch.TextColor3 = Color3.new(1, 1, 1)
-EmoteSearch.Font = Enum.Font.Gotham
-EmoteSearch.TextSize = 10
-EmoteSearch.ClearTextOnFocus = false
-EmoteSearch.ZIndex = 32
-EmoteSearch.Parent = EmotePanel
-
-local EmoteSortBtn = Instance.new("TextButton")
-EmoteSortBtn.Size = UDim2.new(0.20, 0, 0, 23)
-EmoteSortBtn.Position = UDim2.new(0.36, 0, 0, 32)
-EmoteSortBtn.BackgroundColor3 = SecondaryBG
-EmoteSortBtn.Text = "Best ▾"
-EmoteSortBtn.TextColor3 = Color3.new(1, 1, 1)
-EmoteSortBtn.Font = Enum.Font.GothamBold
-EmoteSortBtn.TextSize = 10
-EmoteSortBtn.ZIndex = 32
-EmoteSortBtn.Parent = EmotePanel
-
-local EmoteStopBtn = Instance.new("TextButton")
-EmoteStopBtn.Size = UDim2.new(0.20, 0, 0, 23)
-EmoteStopBtn.Position = UDim2.new(0.58, 0, 0, 32)
-EmoteStopBtn.BackgroundColor3 = Color3.fromRGB(35, 105, 65)
-EmoteStopBtn.Text = "Stop: ON"
-EmoteStopBtn.TextColor3 = Color3.new(1, 1, 1)
-EmoteStopBtn.Font = Enum.Font.GothamBold
-EmoteStopBtn.TextSize = 9
-EmoteStopBtn.ZIndex = 32
-EmoteStopBtn.Parent = EmotePanel
-
-local EmoteSpeedBox = Instance.new("TextBox")
-EmoteSpeedBox.Size = UDim2.new(0.17, 0, 0, 23)
-EmoteSpeedBox.Position = UDim2.new(0.80, 0, 0, 32)
-EmoteSpeedBox.BackgroundColor3 = SecondaryBG
-EmoteSpeedBox.Text = "1x"
-EmoteSpeedBox.TextColor3 = Color3.new(1, 1, 1)
-EmoteSpeedBox.Font = Enum.Font.GothamBold
-EmoteSpeedBox.TextSize = 10
-EmoteSpeedBox.ClearTextOnFocus = false
-EmoteSpeedBox.ZIndex = 32
-EmoteSpeedBox.Parent = EmotePanel
-
-local EmoteScroll = Instance.new("ScrollingFrame")
-EmoteScroll.Size = UDim2.new(1, -10, 1, -91)
-EmoteScroll.Position = UDim2.new(0, 5, 0, 60)
-EmoteScroll.BackgroundTransparency = 1
-EmoteScroll.BorderSizePixel = 0
-EmoteScroll.ScrollBarThickness = 3
-EmoteScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-EmoteScroll.ZIndex = 31
-EmoteScroll.Parent = EmotePanel
-
-local EmoteGrid = Instance.new("UIGridLayout")
-EmoteGrid.CellSize = UDim2.new(0.31, 0, 0, 83)
-EmoteGrid.CellPadding = UDim2.new(0.025, 0, 0, 5)
-EmoteGrid.FillDirectionMaxCells = 3
-EmoteGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
-EmoteGrid.Parent = EmoteScroll
-
-local EmotePageRow = Instance.new("Frame")
-EmotePageRow.Size = UDim2.new(1, -10, 0, 23)
-EmotePageRow.Position = UDim2.new(0, 5, 1, -26)
-EmotePageRow.BackgroundTransparency = 1
-EmotePageRow.ZIndex = 32
-EmotePageRow.Parent = EmotePanel
-
-local EmotePrevBtn = Instance.new("TextButton")
-EmotePrevBtn.Size = UDim2.new(0.25, 0, 1, 0)
-EmotePrevBtn.BackgroundColor3 = SecondaryBG
-EmotePrevBtn.Text = "< Prev"
-EmotePrevBtn.TextColor3 = Color3.new(1, 1, 1)
-EmotePrevBtn.Font = Enum.Font.GothamBold
-EmotePrevBtn.TextSize = 9
-EmotePrevBtn.ZIndex = 33
-EmotePrevBtn.Parent = EmotePageRow
-
-local EmotePageLabel = Instance.new("TextLabel")
-EmotePageLabel.Size = UDim2.new(0.5, 0, 1, 0)
-EmotePageLabel.Position = UDim2.new(0.25, 0, 0, 0)
-EmotePageLabel.BackgroundTransparency = 1
-EmotePageLabel.Text = "Pg 1"
-EmotePageLabel.TextColor3 = Color3.new(1, 1, 1)
-EmotePageLabel.Font = Enum.Font.GothamBold
-EmotePageLabel.TextSize = 9
-EmotePageLabel.ZIndex = 33
-EmotePageLabel.Parent = EmotePageRow
-
-local EmoteNextBtn = Instance.new("TextButton")
-EmoteNextBtn.Size = UDim2.new(0.25, 0, 1, 0)
-EmoteNextBtn.Position = UDim2.new(0.75, 0, 0, 0)
-EmoteNextBtn.BackgroundColor3 = SecondaryBG
-EmoteNextBtn.Text = "Next >"
-EmoteNextBtn.TextColor3 = Color3.new(1, 1, 1)
-EmoteNextBtn.Font = Enum.Font.GothamBold
-EmoteNextBtn.TextSize = 9
-EmoteNextBtn.ZIndex = 33
-EmoteNextBtn.Parent = EmotePageRow
-
-local EmoteSortModes = {
-    {Name = "Best", Value = Enum.CatalogSortType.Relevance},
-    {Name = "Newest", Value = Enum.CatalogSortType.RecentlyCreated},
-    {Name = "Rich", Value = Enum.CatalogSortType.PriceHighToLow}
-}
-local EmoteSortIndex = 1
-local EmotePages = nil
-local EmotePageNumber = 1
-local EmoteLoading = false
-local EmoteSearchToken = 0
-local EmoteCurrentTab = "Catalog"
-
-local function updateEmoteCanvas()
-    EmoteScroll.CanvasSize = UDim2.new(0, 0, 0, EmoteGrid.AbsoluteContentSize.Y + 8)
-end
-
-local function clearEmoteCards()
-    for _, child in ipairs(EmoteScroll:GetChildren()) do
-        if child:IsA("Frame") then child:Destroy() end
-    end
-end
-
-local function makeEmoteCard(item, savedMode)
-    local assetId = item.AssetId or item.Id
-    if not assetId then return end
-
-    local card = Instance.new("Frame")
-    card.BackgroundColor3 = SecondaryBG
-    card.BorderSizePixel = 0
-    card.ZIndex = 32
-    card.Parent = EmoteScroll
-
-    local cardCorner = Instance.new("UICorner")
-    cardCorner.CornerRadius = UDim.new(0, 6)
-    cardCorner.Parent = card
-
-    local thumb = Instance.new("ImageLabel")
-    thumb.Size = UDim2.new(1, -6, 0, 42)
-    thumb.Position = UDim2.new(0, 3, 0, 3)
-    thumb.BackgroundTransparency = 1
-    thumb.ScaleType = Enum.ScaleType.Fit
-    thumb.Image = "rbxthumb://type=Asset&id=" .. tostring(assetId) .. "&w=150&h=150"
-    thumb.ZIndex = 33
-    thumb.Parent = card
-
-    local name = Instance.new("TextLabel")
-    name.Size = UDim2.new(1, -6, 0, 14)
-    name.Position = UDim2.new(0, 3, 0, 46)
-    name.BackgroundTransparency = 1
-    name.Text = item.Name or "Emote"
-    name.TextColor3 = Color3.new(1, 1, 1)
-    name.Font = Enum.Font.GothamBold
-    name.TextSize = 8
-    name.TextTruncate = Enum.TextTruncate.AtEnd
-    name.ZIndex = 33
-    name.Parent = card
-
-    local playBtn = Instance.new("TextButton")
-    playBtn.Size = UDim2.new(0.46, 0, 0, 17)
-    playBtn.Position = UDim2.new(0.03, 0, 1, -20)
-    playBtn.BackgroundColor3 = Color3.fromRGB(35, 125, 75)
-    playBtn.Text = "Play"
-    playBtn.TextColor3 = Color3.new(1, 1, 1)
-    playBtn.Font = Enum.Font.GothamBold
-    playBtn.TextSize = 9
-    playBtn.ZIndex = 34
-    playBtn.Parent = card
-    playBtn.Activated:Connect(function()
-        playEmote(assetId)
+    LocalPlayer.CharacterAdded:Connect(function(newCharacter)
+        EmoteCharacter = newCharacter
+        EmoteHumanoid = newCharacter:WaitForChild("Humanoid")
+        local root = newCharacter:WaitForChild("HumanoidRootPart", 5)
+        EmoteLastPosition = root and root.Position or Vector3.new()
+        stopCurrentEmote()
     end)
 
-    local saveBtn = Instance.new("TextButton")
-    saveBtn.Size = UDim2.new(0.46, 0, 0, 17)
-    saveBtn.Position = UDim2.new(0.51, 0, 1, -20)
-    saveBtn.BackgroundColor3 = savedMode and Color3.fromRGB(145, 45, 55) or Color3.fromRGB(65, 65, 78)
-    saveBtn.Text = savedMode and "Del" or "Save"
-    saveBtn.TextColor3 = Color3.new(1, 1, 1)
-    saveBtn.Font = Enum.Font.GothamBold
-    saveBtn.TextSize = 9
-    saveBtn.ZIndex = 34
-    saveBtn.Parent = card
+    EmoteLoopConnection = RunService.RenderStepped:Connect(function()
+        if not EmoteCharacter or not EmoteHumanoid then return end
+        local root = EmoteCharacter:FindFirstChild("HumanoidRootPart")
+        if not root then return end
 
-    if savedMode then
-        saveBtn.Activated:Connect(function()
-            for i, saved in ipairs(EmoteSaved) do
-                if tostring(saved.Id) == tostring(item.Id or assetId) then
-                    table.remove(EmoteSaved, i)
-                    break
+        if EmoteSettings.StopOnMove and EmoteCurrentTrack and EmoteCurrentTrack.IsPlaying then
+            local moved = (root.Position - EmoteLastPosition).Magnitude > 0.1
+            local jumped = EmoteHumanoid:GetState() == Enum.HumanoidStateType.Jumping
+            if moved or jumped then stopCurrentEmote() end
+        end
+        EmoteLastPosition = root.Position
+    end)
+
+    local EmotePanel = Instance.new("Frame")
+    EmotePanel.Name = "EmoteCatalogPanel"
+    EmotePanel.Size = UDim2.new(1, -30, 0, 218)
+    EmotePanel.Position = UDim2.new(0, 15, 1, 10)
+    EmotePanel.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+    EmotePanel.Visible = false
+    EmotePanel.ClipsDescendants = true
+    EmotePanel.ZIndex = 30
+    EmotePanel.Parent = ChatContentFrame
+
+    local EmotePanelCorner = Instance.new("UICorner")
+    EmotePanelCorner.CornerRadius = UDim.new(0, 10)
+    EmotePanelCorner.Parent = EmotePanel
+
+    local EmotePanelStroke = Instance.new("UIStroke")
+    EmotePanelStroke.Thickness = 1.5
+    EmotePanelStroke.Color = CurrentThemeColor
+    EmotePanelStroke.Parent = EmotePanel
+
+    local EmoteHeader = Instance.new("Frame")
+    EmoteHeader.Size = UDim2.new(1, -10, 0, 25)
+    EmoteHeader.Position = UDim2.new(0, 5, 0, 3)
+    EmoteHeader.BackgroundTransparency = 1
+    EmoteHeader.ZIndex = 31
+    EmoteHeader.Parent = EmotePanel
+
+    local EmoteTitle = Instance.new("TextLabel")
+    EmoteTitle.Size = UDim2.new(0.28, 0, 1, 0)
+    EmoteTitle.BackgroundTransparency = 1
+    EmoteTitle.Text = "EMOTES"
+    EmoteTitle.TextColor3 = Color3.fromRGB(230, 230, 235)
+    EmoteTitle.Font = Enum.Font.GothamBold
+    EmoteTitle.TextSize = 11
+    EmoteTitle.TextXAlignment = Enum.TextXAlignment.Left
+    EmoteTitle.ZIndex = 32
+    EmoteTitle.Parent = EmoteHeader
+
+    local EmoteCloseBtn = Instance.new("TextButton")
+    EmoteCloseBtn.Size = UDim2.new(0, 25, 0, 23)
+    EmoteCloseBtn.Position = UDim2.new(1, -25, 0, 0)
+    EmoteCloseBtn.BackgroundColor3 = Color3.fromRGB(130, 45, 55)
+    EmoteCloseBtn.Text = "X"
+    EmoteCloseBtn.TextColor3 = Color3.new(1, 1, 1)
+    EmoteCloseBtn.Font = Enum.Font.GothamBold
+    EmoteCloseBtn.TextSize = 11
+    EmoteCloseBtn.ZIndex = 32
+    EmoteCloseBtn.Parent = EmoteHeader
+
+    local EmoteTabs = Instance.new("Frame")
+    EmoteTabs.Size = UDim2.new(0.42, 0, 0, 23)
+    EmoteTabs.Position = UDim2.new(0.29, 0, 0, 1)
+    EmoteTabs.BackgroundTransparency = 1
+    EmoteTabs.ZIndex = 31
+    EmoteTabs.Parent = EmoteHeader
+
+    local EmoteCatalogTab = Instance.new("TextButton")
+    EmoteCatalogTab.Size = UDim2.new(0.5, -2, 1, 0)
+    EmoteCatalogTab.BackgroundColor3 = SecondaryBG
+    EmoteCatalogTab.Text = "Catalog"
+    EmoteCatalogTab.TextColor3 = Color3.new(1, 1, 1)
+    EmoteCatalogTab.Font = Enum.Font.GothamBold
+    EmoteCatalogTab.TextSize = 10
+    EmoteCatalogTab.ZIndex = 32
+    EmoteCatalogTab.Parent = EmoteTabs
+
+    local EmoteSavedTab = Instance.new("TextButton")
+    EmoteSavedTab.Size = UDim2.new(0.5, -2, 1, 0)
+    EmoteSavedTab.Position = UDim2.new(0.5, 2, 0, 0)
+    EmoteSavedTab.BackgroundColor3 = DarkBG
+    EmoteSavedTab.Text = "Saved"
+    EmoteSavedTab.TextColor3 = Color3.new(1, 1, 1)
+    EmoteSavedTab.Font = Enum.Font.GothamBold
+    EmoteSavedTab.TextSize = 10
+    EmoteSavedTab.ZIndex = 32
+    EmoteSavedTab.Parent = EmoteTabs
+
+    local EmoteSearch = Instance.new("TextBox")
+    EmoteSearch.Size = UDim2.new(0.34, 0, 0, 23)
+    EmoteSearch.Position = UDim2.new(0, 5, 0, 32)
+    EmoteSearch.BackgroundColor3 = SecondaryBG
+    EmoteSearch.PlaceholderText = "Search emote..."
+    EmoteSearch.PlaceholderColor3 = TEXT_MUTED
+    EmoteSearch.Text = ""
+    EmoteSearch.TextColor3 = Color3.new(1, 1, 1)
+    EmoteSearch.Font = Enum.Font.Gotham
+    EmoteSearch.TextSize = 10
+    EmoteSearch.ClearTextOnFocus = false
+    EmoteSearch.ZIndex = 32
+    EmoteSearch.Parent = EmotePanel
+
+    local EmoteSortBtn = Instance.new("TextButton")
+    EmoteSortBtn.Size = UDim2.new(0.20, 0, 0, 23)
+    EmoteSortBtn.Position = UDim2.new(0.36, 0, 0, 32)
+    EmoteSortBtn.BackgroundColor3 = SecondaryBG
+    EmoteSortBtn.Text = "Best ▾"
+    EmoteSortBtn.TextColor3 = Color3.new(1, 1, 1)
+    EmoteSortBtn.Font = Enum.Font.GothamBold
+    EmoteSortBtn.TextSize = 10
+    EmoteSortBtn.ZIndex = 32
+    EmoteSortBtn.Parent = EmotePanel
+
+    local EmoteStopBtn = Instance.new("TextButton")
+    EmoteStopBtn.Size = UDim2.new(0.20, 0, 0, 23)
+    EmoteStopBtn.Position = UDim2.new(0.58, 0, 0, 32)
+    EmoteStopBtn.BackgroundColor3 = Color3.fromRGB(35, 105, 65)
+    EmoteStopBtn.Text = "Stop: ON"
+    EmoteStopBtn.TextColor3 = Color3.new(1, 1, 1)
+    EmoteStopBtn.Font = Enum.Font.GothamBold
+    EmoteStopBtn.TextSize = 9
+    EmoteStopBtn.ZIndex = 32
+    EmoteStopBtn.Parent = EmotePanel
+
+    local EmoteSpeedBox = Instance.new("TextBox")
+    EmoteSpeedBox.Size = UDim2.new(0.17, 0, 0, 23)
+    EmoteSpeedBox.Position = UDim2.new(0.80, 0, 0, 32)
+    EmoteSpeedBox.BackgroundColor3 = SecondaryBG
+    EmoteSpeedBox.Text = "1x"
+    EmoteSpeedBox.TextColor3 = Color3.new(1, 1, 1)
+    EmoteSpeedBox.Font = Enum.Font.GothamBold
+    EmoteSpeedBox.TextSize = 10
+    EmoteSpeedBox.ClearTextOnFocus = false
+    EmoteSpeedBox.ZIndex = 32
+    EmoteSpeedBox.Parent = EmotePanel
+
+    local EmoteScroll = Instance.new("ScrollingFrame")
+    EmoteScroll.Size = UDim2.new(1, -10, 1, -91)
+    EmoteScroll.Position = UDim2.new(0, 5, 0, 60)
+    EmoteScroll.BackgroundTransparency = 1
+    EmoteScroll.BorderSizePixel = 0
+    EmoteScroll.ScrollBarThickness = 3
+    EmoteScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    EmoteScroll.ZIndex = 31
+    EmoteScroll.Parent = EmotePanel
+
+    local EmoteGrid = Instance.new("UIGridLayout")
+    EmoteGrid.CellSize = UDim2.new(0.31, 0, 0, 83)
+    EmoteGrid.CellPadding = UDim2.new(0.025, 0, 0, 5)
+    EmoteGrid.FillDirectionMaxCells = 3
+    EmoteGrid.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    EmoteGrid.Parent = EmoteScroll
+
+    local EmotePageRow = Instance.new("Frame")
+    EmotePageRow.Size = UDim2.new(1, -10, 0, 23)
+    EmotePageRow.Position = UDim2.new(0, 5, 1, -26)
+    EmotePageRow.BackgroundTransparency = 1
+    EmotePageRow.ZIndex = 32
+    EmotePageRow.Parent = EmotePanel
+
+    local EmotePrevBtn = Instance.new("TextButton")
+    EmotePrevBtn.Size = UDim2.new(0.25, 0, 1, 0)
+    EmotePrevBtn.BackgroundColor3 = SecondaryBG
+    EmotePrevBtn.Text = "< Prev"
+    EmotePrevBtn.TextColor3 = Color3.new(1, 1, 1)
+    EmotePrevBtn.Font = Enum.Font.GothamBold
+    EmotePrevBtn.TextSize = 9
+    EmotePrevBtn.ZIndex = 33
+    EmotePrevBtn.Parent = EmotePageRow
+
+    local EmotePageLabel = Instance.new("TextLabel")
+    EmotePageLabel.Size = UDim2.new(0.5, 0, 1, 0)
+    EmotePageLabel.Position = UDim2.new(0.25, 0, 0, 0)
+    EmotePageLabel.BackgroundTransparency = 1
+    EmotePageLabel.Text = "Pg 1"
+    EmotePageLabel.TextColor3 = Color3.new(1, 1, 1)
+    EmotePageLabel.Font = Enum.Font.GothamBold
+    EmotePageLabel.TextSize = 9
+    EmotePageLabel.ZIndex = 33
+    EmotePageLabel.Parent = EmotePageRow
+
+    local EmoteNextBtn = Instance.new("TextButton")
+    EmoteNextBtn.Size = UDim2.new(0.25, 0, 1, 0)
+    EmoteNextBtn.Position = UDim2.new(0.75, 0, 0, 0)
+    EmoteNextBtn.BackgroundColor3 = SecondaryBG
+    EmoteNextBtn.Text = "Next >"
+    EmoteNextBtn.TextColor3 = Color3.new(1, 1, 1)
+    EmoteNextBtn.Font = Enum.Font.GothamBold
+    EmoteNextBtn.TextSize = 9
+    EmoteNextBtn.ZIndex = 33
+    EmoteNextBtn.Parent = EmotePageRow
+
+    local EmoteSortModes = {
+        {Name = "Best", Value = Enum.CatalogSortType.Relevance},
+        {Name = "Newest", Value = Enum.CatalogSortType.RecentlyCreated},
+        {Name = "Rich", Value = Enum.CatalogSortType.PriceHighToLow}
+    }
+    local EmoteSortIndex = 1
+    local EmotePages = nil
+    local EmotePageNumber = 1
+    local EmoteLoading = false
+    local EmoteSearchToken = 0
+    local EmoteCurrentTab = "Catalog"
+
+    local function updateEmoteCanvas()
+        EmoteScroll.CanvasSize = UDim2.new(0, 0, 0, EmoteGrid.AbsoluteContentSize.Y + 8)
+    end
+
+    local function clearEmoteCards()
+        for _, child in ipairs(EmoteScroll:GetChildren()) do
+            if child:IsA("Frame") then child:Destroy() end
+        end
+    end
+
+    local function makeEmoteCard(item, savedMode)
+        local assetId = item.AssetId or item.Id
+        if not assetId then return end
+
+        local card = Instance.new("Frame")
+        card.BackgroundColor3 = SecondaryBG
+        card.BorderSizePixel = 0
+        card.ZIndex = 32
+        card.Parent = EmoteScroll
+
+        local cardCorner = Instance.new("UICorner")
+        cardCorner.CornerRadius = UDim.new(0, 6)
+        cardCorner.Parent = card
+
+        local thumb = Instance.new("ImageLabel")
+        thumb.Size = UDim2.new(1, -6, 0, 42)
+        thumb.Position = UDim2.new(0, 3, 0, 3)
+        thumb.BackgroundTransparency = 1
+        thumb.ScaleType = Enum.ScaleType.Fit
+        thumb.Image = "rbxthumb://type=Asset&id=" .. tostring(assetId) .. "&w=150&h=150"
+        thumb.ZIndex = 33
+        thumb.Parent = card
+
+        local name = Instance.new("TextLabel")
+        name.Size = UDim2.new(1, -6, 0, 14)
+        name.Position = UDim2.new(0, 3, 0, 46)
+        name.BackgroundTransparency = 1
+        name.Text = item.Name or "Emote"
+        name.TextColor3 = Color3.new(1, 1, 1)
+        name.Font = Enum.Font.GothamBold
+        name.TextSize = 8
+        name.TextTruncate = Enum.TextTruncate.AtEnd
+        name.ZIndex = 33
+        name.Parent = card
+
+        local playBtn = Instance.new("TextButton")
+        playBtn.Size = UDim2.new(0.46, 0, 0, 17)
+        playBtn.Position = UDim2.new(0.03, 0, 1, -20)
+        playBtn.BackgroundColor3 = Color3.fromRGB(35, 125, 75)
+        playBtn.Text = "Play"
+        playBtn.TextColor3 = Color3.new(1, 1, 1)
+        playBtn.Font = Enum.Font.GothamBold
+        playBtn.TextSize = 9
+        playBtn.ZIndex = 34
+        playBtn.Parent = card
+        playBtn.Activated:Connect(function()
+            playEmote(assetId)
+        end)
+
+        local saveBtn = Instance.new("TextButton")
+        saveBtn.Size = UDim2.new(0.46, 0, 0, 17)
+        saveBtn.Position = UDim2.new(0.51, 0, 1, -20)
+        saveBtn.BackgroundColor3 = savedMode and Color3.fromRGB(145, 45, 55) or Color3.fromRGB(65, 65, 78)
+        saveBtn.Text = savedMode and "Del" or "Save"
+        saveBtn.TextColor3 = Color3.new(1, 1, 1)
+        saveBtn.Font = Enum.Font.GothamBold
+        saveBtn.TextSize = 9
+        saveBtn.ZIndex = 34
+        saveBtn.Parent = card
+
+        if savedMode then
+            saveBtn.Activated:Connect(function()
+                for i, saved in ipairs(EmoteSaved) do
+                    if tostring(saved.Id) == tostring(item.Id or assetId) then
+                        table.remove(EmoteSaved, i)
+                        break
+                    end
                 end
-            end
-            saveEmoteSaved()
-            card:Destroy()
-            updateEmoteCanvas()
-        end)
-    else
-        saveBtn.Activated:Connect(function()
-            for _, saved in ipairs(EmoteSaved) do
-                if tostring(saved.Id) == tostring(item.Id or assetId) then return end
-            end
-            table.insert(EmoteSaved, {
-                Id = item.Id or assetId,
-                AssetId = assetId,
-                Name = item.Name or "Emote"
-            })
-            saveEmoteSaved()
-            saveBtn.Text = "Saved"
-        end)
-    end
-end
-
-local function renderSavedEmotes()
-    clearEmoteCards()
-    for _, item in ipairs(EmoteSaved) do
-        makeEmoteCard(item, true)
-    end
-    updateEmoteCanvas()
-    EmotePageLabel.Text = #EmoteSaved .. " saved"
-    EmotePrevBtn.Visible = false
-    EmoteNextBtn.Visible = false
-end
-
-local function getEmotePages(keyword)
-    local params = CatalogSearchParams.new()
-    params.SearchKeyword = keyword or ""
-    params.AssetTypes = {Enum.AvatarAssetType.EmoteAnimation}
-    params.SortType = EmoteSortModes[EmoteSortIndex].Value
-    params.Limit = 30
-    local ok, pages = pcall(function()
-        return AvatarEditorService:SearchCatalog(params)
-    end)
-    return ok and pages or nil
-end
-
-local function renderEmotePage()
-    if EmoteLoading or not EmotePages then return end
-    EmoteLoading = true
-    clearEmoteCards()
-
-    local ok, items = pcall(function()
-        return EmotePages:GetCurrentPage()
-    end)
-
-    if ok and items then
-        for _, item in ipairs(items) do
-            makeEmoteCard(item, false)
-        end
-    end
-
-    updateEmoteCanvas()
-    EmotePageLabel.Text = "Pg " .. tostring(EmotePageNumber)
-    EmotePrevBtn.Visible = EmotePageNumber > 1
-    local finished = true
-    pcall(function() finished = EmotePages.IsFinished end)
-    EmoteNextBtn.Visible = not finished
-    EmoteLoading = false
-end
-
-local function searchEmotes(keyword)
-    if EmoteCurrentTab ~= "Catalog" then return end
-    EmoteSearchToken += 1
-    local token = EmoteSearchToken
-    EmotePageNumber = 1
-    EmotePages = nil
-    clearEmoteCards()
-    EmotePageLabel.Text = "Loading..."
-    EmotePrevBtn.Visible = false
-    EmoteNextBtn.Visible = false
-
-    task.spawn(function()
-        local pages = getEmotePages(keyword)
-        if token ~= EmoteSearchToken or EmoteCurrentTab ~= "Catalog" then return end
-        EmotePages = pages
-        if pages then
-            renderEmotePage()
+                saveEmoteSaved()
+                card:Destroy()
+                updateEmoteCanvas()
+            end)
         else
-            EmotePageLabel.Text = "Catalog gagal dimuat"
+            saveBtn.Activated:Connect(function()
+                for _, saved in ipairs(EmoteSaved) do
+                    if tostring(saved.Id) == tostring(item.Id or assetId) then return end
+                end
+                table.insert(EmoteSaved, {
+                    Id = item.Id or assetId,
+                    AssetId = assetId,
+                    Name = item.Name or "Emote"
+                })
+                saveEmoteSaved()
+                saveBtn.Text = "Saved"
+            end)
         end
-    end)
-end
+    end
 
-local emoteSearchDebounce
-EmoteSearch:GetPropertyChangedSignal("Text"):Connect(function()
-    if emoteSearchDebounce then task.cancel(emoteSearchDebounce) end
-    emoteSearchDebounce = task.delay(0.65, function()
+    local function renderSavedEmotes()
+        clearEmoteCards()
+        for _, item in ipairs(EmoteSaved) do
+            makeEmoteCard(item, true)
+        end
+        updateEmoteCanvas()
+        EmotePageLabel.Text = #EmoteSaved .. " saved"
+        EmotePrevBtn.Visible = false
+        EmoteNextBtn.Visible = false
+    end
+
+    local function getEmotePages(keyword)
+        local params = CatalogSearchParams.new()
+        params.SearchKeyword = keyword or ""
+        params.AssetTypes = {Enum.AvatarAssetType.EmoteAnimation}
+        params.SortType = EmoteSortModes[EmoteSortIndex].Value
+        params.Limit = 30
+        local ok, pages = pcall(function()
+            return AvatarEditorService:SearchCatalogAsync(params)
+        end)
+        return ok and pages or nil
+    end
+
+    local function renderEmotePage()
+        if EmoteLoading or not EmotePages then return end
+        EmoteLoading = true
+        clearEmoteCards()
+
+        local ok, items = pcall(function()
+            return EmotePages:GetCurrentPage()
+        end)
+
+        if ok and items then
+            for _, item in ipairs(items) do
+                makeEmoteCard(item, false)
+            end
+        end
+
+        updateEmoteCanvas()
+        EmotePageLabel.Text = "Pg " .. tostring(EmotePageNumber)
+        EmotePrevBtn.Visible = EmotePageNumber > 1
+        local finished = true
+        pcall(function() finished = EmotePages.IsFinished end)
+        EmoteNextBtn.Visible = not finished
+        EmoteLoading = false
+    end
+
+    local function searchEmotes(keyword)
+        if EmoteCurrentTab ~= "Catalog" then return end
+        EmoteSearchToken += 1
+        local token = EmoteSearchToken
+        EmotePageNumber = 1
+        EmotePages = nil
+        clearEmoteCards()
+        EmotePageLabel.Text = "Loading..."
+        EmotePrevBtn.Visible = false
+        EmoteNextBtn.Visible = false
+
+        task.spawn(function()
+            local pages = getEmotePages(keyword)
+            if token ~= EmoteSearchToken or EmoteCurrentTab ~= "Catalog" then return end
+            EmotePages = pages
+            if pages then
+                renderEmotePage()
+            else
+                EmotePageLabel.Text = "Catalog gagal dimuat"
+            end
+        end)
+    end
+
+    local emoteSearchDebounce
+    EmoteSearch:GetPropertyChangedSignal("Text"):Connect(function()
+        if emoteSearchDebounce then task.cancel(emoteSearchDebounce) end
+        emoteSearchDebounce = task.delay(0.65, function()
+            searchEmotes(EmoteSearch.Text)
+        end)
+    end)
+
+    EmoteSortBtn.Activated:Connect(function()
+        EmoteSortIndex = (EmoteSortIndex % #EmoteSortModes) + 1
+        EmoteSortBtn.Text = EmoteSortModes[EmoteSortIndex].Name .. " ▾"
         searchEmotes(EmoteSearch.Text)
     end)
-end)
 
-EmoteSortBtn.Activated:Connect(function()
-    EmoteSortIndex = (EmoteSortIndex % #EmoteSortModes) + 1
-    EmoteSortBtn.Text = EmoteSortModes[EmoteSortIndex].Name .. " ▾"
-    searchEmotes(EmoteSearch.Text)
-end)
-
-EmoteStopBtn.Activated:Connect(function()
-    EmoteSettings.StopOnMove = not EmoteSettings.StopOnMove
-    EmoteStopBtn.Text = EmoteSettings.StopOnMove and "Stop: ON" or "Stop: OFF"
-    EmoteStopBtn.BackgroundColor3 = EmoteSettings.StopOnMove
-        and Color3.fromRGB(35, 105, 65) or Color3.fromRGB(130, 45, 55)
-end)
-
-EmoteSpeedBox.FocusLost:Connect(function()
-    local value = tonumber(string.match(EmoteSpeedBox.Text, "%d+%.?%d*"))
-    if value then
-        EmoteSettings.Speed = math.clamp(value, 0.1, 5)
-        if EmoteCurrentTrack and EmoteCurrentTrack.IsPlaying then
-            EmoteCurrentTrack:AdjustSpeed(EmoteSettings.Speed)
-        end
-    end
-    EmoteSpeedBox.Text = tostring(EmoteSettings.Speed) .. "x"
-end)
-
-EmotePrevBtn.Activated:Connect(function()
-    if EmoteCurrentTab ~= "Catalog" or not EmotePages or EmotePageNumber <= 1 or EmoteLoading then return end
-    local targetPage = EmotePageNumber - 1
-    task.spawn(function()
-        local fresh = getEmotePages(EmoteSearch.Text)
-        if not fresh then return end
-        for _ = 2, targetPage do
-            local ok = pcall(function() fresh:AdvanceToNextPageAsync() end)
-            if not ok then return end
-        end
-        EmotePages = fresh
-        EmotePageNumber = targetPage
-        renderEmotePage()
+    EmoteStopBtn.Activated:Connect(function()
+        EmoteSettings.StopOnMove = not EmoteSettings.StopOnMove
+        EmoteStopBtn.Text = EmoteSettings.StopOnMove and "Stop: ON" or "Stop: OFF"
+        EmoteStopBtn.BackgroundColor3 = EmoteSettings.StopOnMove
+            and Color3.fromRGB(35, 105, 65) or Color3.fromRGB(130, 45, 55)
     end)
-end)
 
-EmoteNextBtn.Activated:Connect(function()
-    if EmoteCurrentTab ~= "Catalog" or not EmotePages or EmoteLoading then return end
-    local finished = false
-    pcall(function() finished = EmotePages.IsFinished end)
-    if finished then return end
+    EmoteSpeedBox.FocusLost:Connect(function()
+        local value = tonumber(string.match(EmoteSpeedBox.Text, "%d+%.?%d*"))
+        if value then
+            EmoteSettings.Speed = math.clamp(value, 0.1, 5)
+            if EmoteCurrentTrack and EmoteCurrentTrack.IsPlaying then
+                EmoteCurrentTrack:AdjustSpeed(EmoteSettings.Speed)
+            end
+        end
+        EmoteSpeedBox.Text = tostring(EmoteSettings.Speed) .. "x"
+    end)
 
-    EmoteLoading = true
-    task.spawn(function()
-        local ok = pcall(function() EmotePages:AdvanceToNextPageAsync() end)
-        if ok then
-            EmotePageNumber += 1
-            EmoteLoading = false
+    EmotePrevBtn.Activated:Connect(function()
+        if EmoteCurrentTab ~= "Catalog" or not EmotePages or EmotePageNumber <= 1 or EmoteLoading then return end
+        local targetPage = EmotePageNumber - 1
+        task.spawn(function()
+            local fresh = getEmotePages(EmoteSearch.Text)
+            if not fresh then return end
+            for _ = 2, targetPage do
+                local ok = pcall(function() fresh:AdvanceToNextPageAsync() end)
+                if not ok then return end
+            end
+            EmotePages = fresh
+            EmotePageNumber = targetPage
             renderEmotePage()
+        end)
+    end)
+
+    EmoteNextBtn.Activated:Connect(function()
+        if EmoteCurrentTab ~= "Catalog" or not EmotePages or EmoteLoading then return end
+        local finished = false
+        pcall(function() finished = EmotePages.IsFinished end)
+        if finished then return end
+
+        EmoteLoading = true
+        task.spawn(function()
+            local ok = pcall(function() EmotePages:AdvanceToNextPageAsync() end)
+            if ok then
+                EmotePageNumber += 1
+                EmoteLoading = false
+                renderEmotePage()
+            else
+                EmoteLoading = false
+            end
+        end)
+    end)
+
+    EmoteCatalogTab.Activated:Connect(function()
+        EmoteCurrentTab = "Catalog"
+        EmoteCatalogTab.BackgroundColor3 = SecondaryBG
+        EmoteSavedTab.BackgroundColor3 = DarkBG
+        EmoteSearch.Visible = true
+        EmoteSortBtn.Visible = true
+        EmoteStopBtn.Visible = true
+        EmoteSpeedBox.Visible = true
+        EmotePageRow.Visible = true
+        searchEmotes(EmoteSearch.Text)
+    end)
+
+    EmoteSavedTab.Activated:Connect(function()
+        EmoteCurrentTab = "Saved"
+        EmoteCatalogTab.BackgroundColor3 = DarkBG
+        EmoteSavedTab.BackgroundColor3 = SecondaryBG
+        EmoteSearch.Visible = false
+        EmoteSortBtn.Visible = false
+        EmoteStopBtn.Visible = false
+        EmoteSpeedBox.Visible = false
+        EmotePageRow.Visible = false
+        renderSavedEmotes()
+    end)
+
+    local EmotePanelOpened = false
+    local function closeEmotePanel()
+        EmotePanelOpened = false
+        EmotePanel.Visible = false
+        EmotePanel.Position = UDim2.new(0, 15, 1, 10)
+    end
+
+    EmoteCloseBtn.Activated:Connect(closeEmotePanel)
+
+    EmoteOpenBtn.Activated:Connect(function()
+        EmotePanelOpened = not EmotePanelOpened
+        if EmotePanelOpened then
+            StickerOpened = false
+            StickerPanel.Visible = false
+            StickerPanel.Position = UDim2.new(0, 15, 1, 10)
+            EmotePanel.Visible = true
+            EmotePanel.Position = UDim2.new(0, 15, 1, 10)
+            TweenService:Create(EmotePanel, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0, 15, 1, -278)
+            }):Play()
+            if EmoteCurrentTab == "Catalog" and not EmotePages then
+                searchEmotes("")
+            end
         else
-            EmoteLoading = false
+            closeEmotePanel()
         end
     end)
-end)
 
-EmoteCatalogTab.Activated:Connect(function()
-    EmoteCurrentTab = "Catalog"
-    EmoteCatalogTab.BackgroundColor3 = SecondaryBG
-    EmoteSavedTab.BackgroundColor3 = DarkBG
-    EmoteSearch.Visible = true
-    EmoteSortBtn.Visible = true
-    EmoteStopBtn.Visible = true
-    EmoteSpeedBox.Visible = true
-    EmotePageRow.Visible = true
-    searchEmotes(EmoteSearch.Text)
-end)
-
-EmoteSavedTab.Activated:Connect(function()
-    EmoteCurrentTab = "Saved"
-    EmoteCatalogTab.BackgroundColor3 = DarkBG
-    EmoteSavedTab.BackgroundColor3 = SecondaryBG
-    EmoteSearch.Visible = false
-    EmoteSortBtn.Visible = false
-    EmoteStopBtn.Visible = false
-    EmoteSpeedBox.Visible = false
-    EmotePageRow.Visible = false
-    renderSavedEmotes()
-end)
-
-local EmotePanelOpened = false
-local function closeEmotePanel()
-    EmotePanelOpened = false
-    EmotePanel.Visible = false
-    EmotePanel.Position = UDim2.new(0, 15, 1, 10)
-end
-
-EmoteCloseBtn.Activated:Connect(closeEmotePanel)
-
-EmoteOpenBtn.Activated:Connect(function()
-    EmotePanelOpened = not EmotePanelOpened
-    if EmotePanelOpened then
-        StickerOpened = false
-        StickerPanel.Visible = false
-        StickerPanel.Position = UDim2.new(0, 15, 1, 10)
-        EmotePanel.Visible = true
-        EmotePanel.Position = UDim2.new(0, 15, 1, 10)
-        TweenService:Create(EmotePanel, TweenInfo.new(0.25, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-            Position = UDim2.new(0, 15, 1, -278)
-        }):Play()
-        if EmoteCurrentTab == "Catalog" and not EmotePages then
-            searchEmotes("")
+    ScreenGui.AncestryChanged:Connect(function(_, parent)
+        if not parent then
+            stopCurrentEmote()
+            if EmoteLoopConnection then
+                EmoteLoopConnection:Disconnect()
+                EmoteLoopConnection = nil
+            end
         end
-    else
-        closeEmotePanel()
-    end
-end)
+    end)
 
-ScreenGui.AncestryChanged:Connect(function(_, parent)
-    if not parent then
-        stopCurrentEmote()
-        if EmoteLoopConnection then
-            EmoteLoopConnection:Disconnect()
-            EmoteLoopConnection = nil
-        end
+    end, function(err)
+        return tostring(err)
+    end)
+    if not emoteOk then
+        warn("[RISER CHAT EMOTE] Fitur emote gagal dimuat: " .. tostring(emoteError))
+        pcall(function()
+            if EmoteOpenBtn then EmoteOpenBtn.Visible = false end
+        end)
     end
 end)
 
