@@ -1,60 +1,18 @@
 --====================================================
 -- XLORD HUB V24 | BROOKHAVEN RP sekali
--- V24:
---   * XYZ toggle tunggal di header (tombol mengambang dihapus)
+-- V24 CLEAN + SC:
+--   * HAPUS fitur TARIK (PullTarget)
+--   * HAPUS fitur XYZ HUD (coordHUD + tombol XYZ)
+--   * HAPUS fitur ANTI SIT (antiSit + tombol AS) -> diganti SC
 --   * Bersihkan ScreenGui XLORD lama saat load
 --   * Panel MUSIK DIHAPUS (sesuai permintaan)
+--   * TAMBAH FITUR SC (Seat Control + Anti Fling + Impact Protection)
 --====================================================
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-
---====================================================
--- ANTI SIT
---====================================================
-local antiSitEnabled = false
-local antiSitHumanoidConnection = nil
-local antiSitCharacterConnection = nil
-
-local function monitorAntiSitCharacter(character)
-    if not antiSitEnabled or not character then return end
-    if antiSitHumanoidConnection then
-        antiSitHumanoidConnection:Disconnect()
-        antiSitHumanoidConnection = nil
-    end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-        or character:WaitForChild("Humanoid", 5)
-    if not humanoid or not antiSitEnabled then return end
-    antiSitHumanoidConnection =
-        humanoid:GetPropertyChangedSignal("Sit"):Connect(function()
-            if antiSitEnabled and humanoid.Parent and humanoid.Sit then
-                humanoid.Sit = false
-            end
-        end)
-    if humanoid.Sit then humanoid.Sit = false end
-end
-
-local function setAntiSit(enabled)
-    antiSitEnabled = enabled
-    if not enabled then
-        if antiSitHumanoidConnection then
-            antiSitHumanoidConnection:Disconnect(); antiSitHumanoidConnection = nil
-        end
-        if antiSitCharacterConnection then
-            antiSitCharacterConnection:Disconnect(); antiSitCharacterConnection = nil
-        end
-        return
-    end
-    monitorAntiSitCharacter(Players.LocalPlayer.Character)
-    if not antiSitCharacterConnection then
-        antiSitCharacterConnection =
-            Players.LocalPlayer.CharacterAdded:Connect(function(character)
-                task.defer(function() monitorAntiSitCharacter(character) end)
-            end)
-    end
-end
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
@@ -107,7 +65,8 @@ local COLORS = {
     orange = Color3.fromRGB(185, 105, 38),
     red = Color3.fromRGB(205, 55, 65),
     gray = Color3.fromRGB(70, 74, 92),
-    dark = Color3.fromRGB(34, 37, 52)
+    dark = Color3.fromRGB(34, 37, 52),
+    cyan = Color3.fromRGB(0, 200, 255)
 }
 
 local gui = Instance.new("ScreenGui")
@@ -147,9 +106,6 @@ local minimize = button(main, "Minimize", "_", COLORS.green)
 local close = button(main, "Close", "X", COLORS.red)
 
 local propModeButton = button(main, "PropMode", "PROP", COLORS.purple)
-local xyzButton = button(main, "XYZToggle", "XYZ", COLORS.blue)
-local antiSitButton = button(main, "AntiSitToggle", "AS", COLORS.green)
-antiSitButton.Visible = false
 
 local floating = button(gui, "FloatingXL", "XL", COLORS.blue)
 floating.Size = UDim2.fromOffset(44, 44)
@@ -220,9 +176,9 @@ targetLabel.Parent = main
 --====================================================
 local teleport = button(main, "Teleport", "TELEPORT", COLORS.green)
 local fling = button(main, "SofaFling", "AUTO SOFA : START", COLORS.orange)
-local pullButton = button(main, "PullTarget", "TARIK", COLORS.purple)
 local lookButton = button(main, "LookTarget", "LIHAT: OFF", COLORS.gray)
 local trampolineButton = button(main, "Trampoline", "TRAMPOLINE (TEST)", Color3.fromRGB(191, 45, 54))
+local scButton = button(main, "SC", "SC: OFF", COLORS.cyan)
 
 local status = Instance.new("TextLabel")
 status.Name = "Status"
@@ -239,10 +195,181 @@ local function setStatus(message)
 end
 
 --====================================================
+-- FITUR SC (Seat Control + Anti Fling + Impact Protection)
+-- Diadaptasi dari ProtectionGUI
+--====================================================
+local scEnabled = false
+local antiSit = false
+local antiFling = false
+local scConnections = {}
+local scCharacterConnections = {}
+
+local SC_MAX_VELOCITY = 30
+local SC_MAX_ANGULAR = 30
+local SC_MAX_IMPACT = 35
+local SC_IMPACT_COOLDOWN = 0.15
+
+local scLastVelocity = Vector3.zero
+local scLastImpact = 0
+
+local function scDisconnectAll(list)
+    for _, connection in pairs(list) do
+        connection:Disconnect()
+    end
+    table.clear(list)
+end
+
+local function scGetCharacter()
+    return localPlayer.Character
+end
+
+local function scGetHumanoid()
+    local char = scGetCharacter()
+    return char and char:FindFirstChildOfClass("Humanoid")
+end
+
+local function scGetRoot()
+    local char = scGetCharacter()
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function scSetupCharacter(char)
+    scDisconnectAll(scCharacterConnections)
+
+    local humanoid = char:WaitForChild("Humanoid", 10)
+    local root = char:WaitForChild("HumanoidRootPart", 10)
+
+    if not humanoid or not root then
+        return
+    end
+
+    if antiSit then
+        humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+    end
+
+    scLastVelocity = root.AssemblyLinearVelocity
+
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart") then
+            table.insert(scCharacterConnections,
+                part.Touched:Connect(function(hit)
+                    if not antiFling or not hit:IsA("BasePart") then
+                        return
+                    end
+                    if hit:IsDescendantOf(char) then
+                        return
+                    end
+                    local velocity = root.AssemblyLinearVelocity
+                    local angular = root.AssemblyAngularVelocity
+                    if velocity.Magnitude > SC_MAX_IMPACT
+                    or angular.Magnitude > SC_MAX_ANGULAR then
+                        root.AssemblyLinearVelocity = Vector3.zero
+                        root.AssemblyAngularVelocity = Vector3.zero
+                    end
+                end)
+            )
+        end
+    end
+end
+
+local scHeartbeatConn = nil
+local scCharacterAddedConn = nil
+
+local function scEnable()
+    if scEnabled then return end
+    scEnabled = true
+    antiSit = true
+    antiFling = true
+    scLastVelocity = Vector3.zero
+
+    -- Setup character sekarang
+    if localPlayer.Character then
+        task.spawn(scSetupCharacter, localPlayer.Character)
+    end
+
+    -- Watch respawn
+    scCharacterAddedConn = localPlayer.CharacterAdded:Connect(function(char)
+        task.wait(0.5)
+        if scEnabled then
+            scSetupCharacter(char)
+        end
+    end)
+    table.insert(scConnections, scCharacterAddedConn)
+
+    -- Protection loop
+    scHeartbeatConn = RunService.Heartbeat:Connect(function()
+        if not scEnabled then return end
+        local humanoid = scGetHumanoid()
+        local root = scGetRoot()
+        if not humanoid or not root then return end
+
+        -- Anti Sit
+        if antiSit then
+            humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
+            if humanoid:GetState() == Enum.HumanoidStateType.Seated then
+                humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+            end
+        end
+
+        -- Anti Fling
+        if antiFling then
+            local velocity = root.AssemblyLinearVelocity
+            local angular = root.AssemblyAngularVelocity
+            local suddenChange = (velocity - scLastVelocity).Magnitude
+
+            if velocity.Magnitude > SC_MAX_VELOCITY
+            or angular.Magnitude > SC_MAX_ANGULAR
+            or suddenChange > SC_MAX_IMPACT then
+                root.AssemblyLinearVelocity = Vector3.zero
+                root.AssemblyAngularVelocity = Vector3.zero
+                if humanoid:GetState() == Enum.HumanoidStateType.Physics
+                or humanoid:GetState() == Enum.HumanoidStateType.Ragdoll then
+                    humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+                end
+            end
+            scLastVelocity = root.AssemblyLinearVelocity
+        end
+    end)
+    table.insert(scConnections, scHeartbeatConn)
+end
+
+local function scDisable()
+    if not scEnabled then return end
+    scEnabled = false
+    antiSit = false
+    antiFling = false
+
+    local humanoid = scGetHumanoid()
+    if humanoid then
+        humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, true)
+    end
+
+    scDisconnectAll(scConnections)
+    scDisconnectAll(scCharacterConnections)
+
+    scButton.Text = "SC: OFF"
+    scButton.BackgroundColor3 = COLORS.cyan
+end
+
+local function scToggle()
+    if scEnabled then
+        scDisable()
+        setStatus("SC OFF: Anti Sit + Anti Fling dimatikan")
+    else
+        scEnable()
+        scButton.Text = "SC: ON"
+        scButton.BackgroundColor3 = COLORS.green
+        setStatus("SC ON: Anti Sit + Anti Fling + Impact Protection aktif")
+    end
+end
+
+listen(scButton.MouseButton1Click:Connect(scToggle))
+
+--====================================================
 -- RESIZE
 --====================================================
 local width, height = 320, 490
-local MIN_WIDTH, MIN_HEIGHT = 320, 365
+local MIN_WIDTH, MIN_HEIGHT = 320, 400
 local MAX_WIDTH, MAX_HEIGHT = 420, 640
 local ROW_HEIGHT, ROW_GAP, LIST_PADDING = 38, 6, 6
 local listCount = 0
@@ -290,93 +417,6 @@ local function ensureOnScreen(object)
 end
 
 --====================================================
--- HUD KOORDINAT (diatur lewat tombol XYZ header)
---====================================================
-local coordHUD = Instance.new("Frame")
-coordHUD.Name = "XLORD_Coordinates"
-coordHUD.AnchorPoint = Vector2.new(0.5, 0)
-coordHUD.Position = UDim2.new(0.5, 0, 0, 10)
-coordHUD.Size = UDim2.new(0.85, 0, 0, 58)
-coordHUD.BackgroundColor3 = Color3.fromRGB(22, 25, 36)
-coordHUD.BackgroundTransparency = 0.12
-coordHUD.BorderSizePixel = 0
-coordHUD.ZIndex = 110
-coordHUD.Visible = true
-coordHUD.Parent = gui
-round(coordHUD, 9)
-
-local coordSize = Instance.new("UISizeConstraint")
-coordSize.MaxSize = Vector2.new(360, 58)
-coordSize.MinSize = Vector2.new(200, 58)
-coordSize.Parent = coordHUD
-
-local coordSelf = Instance.new("TextLabel")
-coordSelf.Name = "SelfXYZ"
-coordSelf.BackgroundTransparency = 1
-coordSelf.Position = UDim2.fromOffset(9, 4)
-coordSelf.Size = UDim2.new(1, -44, 0, 23)
-coordSelf.Font = Enum.Font.GothamBold
-coordSelf.TextSize = 12
-coordSelf.TextXAlignment = Enum.TextXAlignment.Left
-coordSelf.TextTruncate = Enum.TextTruncate.AtEnd
-coordSelf.TextColor3 = Color3.fromRGB(135, 220, 255)
-coordSelf.Text = "KAMU  X: --  Y: --  Z: --"
-coordSelf.ZIndex = 111
-coordSelf.Parent = coordHUD
-
-local coordTarget = Instance.new("TextLabel")
-coordTarget.Name = "TargetXYZ"
-coordTarget.BackgroundTransparency = 1
-coordTarget.Position = UDim2.fromOffset(9, 30)
-coordTarget.Size = UDim2.new(1, -44, 0, 22)
-coordTarget.Font = Enum.Font.Gotham
-coordTarget.TextSize = 12
-coordTarget.TextXAlignment = Enum.TextXAlignment.Left
-coordTarget.TextTruncate = Enum.TextTruncate.AtEnd
-coordTarget.TextColor3 = Color3.fromRGB(235, 235, 245)
-coordTarget.Text = "TARGET  Belum dipilih"
-coordTarget.ZIndex = 111
-coordTarget.Parent = coordHUD
-
-local coordHide = button(coordHUD, "CollapseXYZ", "_", COLORS.field)
-coordHide.Size = UDim2.fromOffset(27, 27)
-coordHide.Position = UDim2.new(1, -34, 0, 15)
-coordHide.TextSize = 16
-coordHide.ZIndex = 111
-
-local function xyz(position)
-    return string.format("X: %.1f   Y: %.1f   Z: %.1f",
-        position.X, position.Y, position.Z)
-end
-
--- HUD selalu update, terlihat atau tidak (biar langsung ada data saat di-toggle ON)
-task.spawn(function()
-    while gui.Parent do
-        local character = localPlayer.Character
-        local root = character and character:FindFirstChild("HumanoidRootPart")
-        coordSelf.Text = root and ("KAMU   " .. xyz(root.Position))
-            or "KAMU   Menunggu karakter..."
-        if selectedPlayer and selectedPlayer.Parent == Players then
-            local targetCharacter = selectedPlayer.Character
-            local targetRoot = targetCharacter and targetCharacter:FindFirstChild("HumanoidRootPart")
-            coordTarget.Text = targetRoot
-                and ("TARGET   " .. xyz(targetRoot.Position))
-                or "TARGET   Posisi belum tersedia"
-        else
-            coordTarget.Text = "TARGET   Belum dipilih"
-        end
-        task.wait(0.25)
-    end
-end)
-
--- Toggle HUD lewat tombol XYZ di header
-local xyzHUDVisible = true
-local function applyXYZButton()
-    xyzButton.BackgroundColor3 = xyzHUDVisible and COLORS.blue or COLORS.gray
-end
-applyXYZButton()
-
---====================================================
 -- APPLY SIZE
 --====================================================
 local function applySize(newWidth, newHeight)
@@ -397,26 +437,19 @@ local function applySize(newWidth, newHeight)
     minimize.Size = UDim2.fromOffset(sizeBtn, sizeBtn)
     close.Size = UDim2.fromOffset(sizeBtn, sizeBtn)
     propModeButton.Size = UDim2.fromOffset(sizeBtn, sizeBtn)
-    xyzButton.Size = UDim2.fromOffset(sizeBtn, sizeBtn)
-    antiSitButton.Size = UDim2.fromOffset(sizeBtn, sizeBtn)
 
-    -- Dari kanan ke kiri
     close.Position = UDim2.fromOffset(width - 42, 6)
     minimize.Position = UDim2.fromOffset(width - 76, 6)
     larger.Position = UDim2.fromOffset(width - 110, 6)
     smaller.Position = UDim2.fromOffset(width - 144, 6)
-    antiSitButton.Position = UDim2.fromOffset(width - 178, 6)
-    xyzButton.Position = UDim2.fromOffset(width - 212, 6)
-    propModeButton.Position = UDim2.fromOffset(width - 246, 6)
-
-    antiSitButton.Visible = true
+    propModeButton.Position = UDim2.fromOffset(width - 178, 6)
 
     search.Position = UDim2.fromOffset(10, 47)
     search.Size = UDim2.fromOffset(width - 20, 35)
     refresh.Position = UDim2.fromOffset(10, 88)
     refresh.Size = UDim2.fromOffset(width - 20, 31)
 
-    local listHeight = math.max(60, height - 320)
+    local listHeight = math.max(60, height - 360)
     scroll.Position = UDim2.fromOffset(10, 125)
     scroll.Size = UDim2.fromOffset(width - 20, listHeight)
 
@@ -432,15 +465,16 @@ local function applySize(newWidth, newHeight)
     fling.Size = UDim2.fromOffset(halfW, 34)
 
     local row2Y = row1Y + 40
-    pullButton.Position = UDim2.fromOffset(10, row2Y)
-    pullButton.Size = UDim2.fromOffset(halfW, 32)
-    lookButton.Position = UDim2.fromOffset(10 + halfW + 6, row2Y)
-    lookButton.Size = UDim2.fromOffset(halfW, 32)
+    lookButton.Position = UDim2.fromOffset(10, row2Y)
+    lookButton.Size = UDim2.fromOffset(width - 20, 32)
 
     local row3Y = row2Y + 38
     trampolineButton.Position = UDim2.fromOffset(10, row3Y)
-    trampolineButton.Size = UDim2.fromOffset(width - 20, 28)
+    trampolineButton.Size = UDim2.fromOffset(halfW, 28)
     trampolineButton.TextSize = 12
+    scButton.Position = UDim2.fromOffset(10 + halfW + 6, row3Y)
+    scButton.Size = UDim2.fromOffset(halfW, 28)
+    scButton.TextSize = 12
 
     status.Position = UDim2.fromOffset(10, row3Y + 32)
     status.Size = UDim2.fromOffset(width - 20, 28)
@@ -452,34 +486,6 @@ local function applySize(newWidth, newHeight)
 end
 
 applySize(width, height)
-
-listen(antiSitButton.MouseButton1Click:Connect(function()
-    setAntiSit(not antiSitEnabled)
-    if antiSitEnabled then
-        antiSitButton.Text = "AS"
-        antiSitButton.BackgroundColor3 = COLORS.green
-        setStatus("Anti Sit ON")
-    else
-        antiSitButton.Text = "AS"
-        antiSitButton.BackgroundColor3 = COLORS.orange
-        setStatus("Anti Sit OFF")
-    end
-end))
-
--- Tombol XYZ header: toggle HUD koordinat (satu tombol saja)
-listen(xyzButton.MouseButton1Click:Connect(function()
-    xyzHUDVisible = not xyzHUDVisible
-    coordHUD.Visible = xyzHUDVisible
-    applyXYZButton()
-    setStatus(xyzHUDVisible and "HUD koordinat ON" or "HUD koordinat OFF")
-end))
-
--- Tombol _ pada HUD: sembunyikan HUD, tombol XYZ header tetap ada sebagai toggle
-listen(coordHide.MouseButton1Click:Connect(function()
-    coordHUD.Visible = false
-    xyzHUDVisible = false
-    applyXYZButton()
-end))
 
 listen(smaller.MouseButton1Click:Connect(function()
     applySize(width - 20, height - 30)
@@ -615,94 +621,6 @@ end
 listen(trampolineButton.MouseButton1Click:Connect(useGenuineTrampolineNearTarget))
 
 --====================================================
--- TARIK PLAYER
---====================================================
-local pullRunning = false
-local pullToken = 0
-local pullConnection = nil
-local pullTarget = nil
-
-local function stopPull(message)
-    pullToken = pullToken + 1
-    pullRunning = false
-    if pullConnection then pcall(function() pullConnection:Disconnect() end); pullConnection = nil end
-    if pullTarget and pullTarget.Character then
-        local tRoot = pullTarget.Character:FindFirstChild("HumanoidRootPart")
-        if tRoot then
-            for _, child in ipairs(tRoot:GetChildren()) do
-                if child.Name == "XLORD_PullPos" or child.Name == "XLORD_PullVel" then
-                    pcall(function() child:Destroy() end)
-                end
-            end
-        end
-    end
-    pullTarget = nil
-    pullButton.Text = "TARIK"
-    pullButton.BackgroundColor3 = COLORS.purple
-    if message then setStatus(message) end
-end
-
-local function startPull()
-    if pullRunning then stopPull("Tarik player dihentikan") return end
-    local target = selectedPlayer
-    if not target or target.Parent ~= Players then setStatus("Pilih target terlebih dahulu") return end
-    local myChar = localPlayer.Character
-    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
-    local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
-    if not myRoot or not myHum or myHum.Health <= 0 then setStatus("Karakter kamu belum siap") return end
-    local tChar = target.Character
-    local tRoot = tChar and tChar:FindFirstChild("HumanoidRootPart")
-    local tHum = tChar and tChar:FindFirstChildOfClass("Humanoid")
-    if not tRoot or not tHum or tHum.Health <= 0 then setStatus("Target tidak siap") return end
-
-    pullRunning = true
-    pullToken = pullToken + 1
-    local myToken = pullToken
-    pullTarget = target
-    pullButton.Text = "STOP TARIK"
-    pullButton.BackgroundColor3 = COLORS.red
-    setStatus("Menarik @" .. target.Name .. "...")
-
-    local bpos = Instance.new("BodyPosition")
-    bpos.Name = "XLORD_PullPos"
-    bpos.MaxForce = Vector3.new(1e6, 1e6, 1e6)
-    bpos.P = 25000; bpos.D = 900
-    bpos.Position = tRoot.Position
-    bpos.Parent = tRoot
-
-    local bvel = Instance.new("BodyVelocity")
-    bvel.Name = "XLORD_PullVel"
-    bvel.MaxForce = Vector3.new(1e5, 1e5, 1e5)
-    bvel.P = 12500
-    bvel.Velocity = Vector3.zero
-    bvel.Parent = tRoot
-
-    local started = os.clock()
-    local MAX_PULL = 1.5
-    local DIST_STOP = 3.0
-
-    pullConnection = RunService.Heartbeat:Connect(function()
-        if pullToken ~= myToken or not pullRunning then return end
-        if gui.Parent == nil then stopPull(nil) return end
-        if localPlayer.Character ~= myChar then stopPull("Karakter berubah") return end
-        if not tRoot.Parent or target.Parent ~= Players then stopPull("Target hilang") return end
-        if tHum.Health <= 0 then stopPull("Target mati") return end
-        local myRootNow = myChar:FindFirstChild("HumanoidRootPart")
-        if not myRootNow then stopPull("Karakter kamu hilang") return end
-        if tHum.Sit then stopPull("Target duduk: tarik selesai") return end
-        local dist = (myRootNow.Position - tRoot.Position).Magnitude
-        if dist <= DIST_STOP or os.clock() - started >= MAX_PULL then
-            stopPull("Tarik selesai (" .. string.format("%.1f", dist) .. " studs)")
-            return
-        end
-        local goal = myRootNow.Position + myRootNow.CFrame.LookVector * 2.5
-        bpos.Position = goal
-        bvel.Velocity = (goal - tRoot.Position).Unit * 45
-    end)
-end
-listen(pullButton.MouseButton1Click:Connect(startPull))
-
---====================================================
 -- LIHAT PLAYER
 --====================================================
 local lookEnabled = false
@@ -759,7 +677,7 @@ listen(localPlayer.CharacterAdded:Connect(function()
 end))
 
 --====================================================
--- AUTO SOFA "HYPER SPIN" (mutar 1 stud, atas-bawah-depan-belakang cepat)
+-- AUTO SOFA "HYPER SPIN"
 --====================================================
 local flingRunning = false
 local flingToken = 0
@@ -769,7 +687,6 @@ local pushForce = nil
 local spinForce = nil
 local activeCouchTool = nil
 
--- Parameter HYPER SPIN (bisa tweak)
 local SPIN_RADIUS       = 1.0
 local SPIN_ORBIT_HZ     = 6.5
 local SPIN_UP_HZ        = 4.0
@@ -942,7 +859,6 @@ local function watchCharacterDeath(character)
     end)
 end
 
--- HYPER SPIN core: orbit 1 stud + naik-turun + maju-mundur cepat
 local function runHyperSpin(myChar, myRoot, myHum, target, targetChar, isCurrent)
     local targetRoot = targetChar:FindFirstChild("HumanoidRootPart")
     if not targetRoot then return nil, "Target root hilang" end
@@ -1140,7 +1056,6 @@ local function refreshPlayers()
                 row.TextTruncate = Enum.TextTruncate.AtEnd
                 row.MouseButton1Click:Connect(function()
                     if flingRunning then stopFling(true) end
-                    if pullRunning then stopPull("Target diganti, tarik berhenti") end
                     if lookEnabled then stopLook("Target diganti, lihat OFF") end
                     selectedPlayer = player
                     propTarget = player
@@ -1162,7 +1077,6 @@ listen(Players.PlayerAdded:Connect(refreshPlayers))
 listen(Players.PlayerRemoving:Connect(function(player)
     if player == selectedPlayer then
         if flingRunning then stopFling(true) end
-        if pullRunning then stopPull("Target keluar: tarik berhenti") end
         if lookEnabled then stopLook("Target keluar: lihat OFF") end
         selectedPlayer = nil
         propTarget = nil
@@ -1612,9 +1526,8 @@ gui.Destroying:Connect(function()
     propAlive = false
     running = false
     token += 1
-    setAntiSit(false)
-    if pullRunning then stopPull(nil) end
     if lookEnabled then stopLook(nil) end
+    if scEnabled then scDisable() end
     for _, connection in ipairs(propConnections) do
         pcall(function() connection:Disconnect() end)
     end
@@ -1628,4 +1541,4 @@ gui.Destroying:Connect(function()
 end)
 
 refreshPlayers()
-print("[XLORD V24] Loaded: Auto Sofa HYPER SPIN, Teleport, TARIK, LIHAT, trampoline TEST, XYZ tunggal di header, resize, minimize")
+print("[XLORD V24 CLEAN + SC] Loaded: Auto Sofa HYPER SPIN, Teleport, LIHAT, trampoline TEST, SC Protection, resize, minimize | TARIK, XYZ DIHAPUS")
