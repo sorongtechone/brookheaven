@@ -1,9 +1,3 @@
---[[
-    RISER CHAT v8.4 — IDENTITY SELECTOR (ESP REALTIME FIX)
-    By soq_lnx
-    Developed for Clara
-]]
-
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
