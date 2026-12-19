@@ -13,8 +13,8 @@ gui.ResetOnSpawn = false
 gui.Parent = game.CoreGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 310, 0, 300)
-frame.Position = UDim2.new(0.5, -155, 0.5, -150)
+frame.Size = UDim2.new(0, 310, 0, 320)
+frame.Position = UDim2.new(0.5, -155, 0.5, -160)
 frame.BackgroundColor3 = Color3.fromRGB(20, 22, 29)
 frame.BorderSizePixel = 0
 frame.Parent = gui
@@ -64,7 +64,7 @@ status.Parent = frame
 Instance.new("UICorner", status).CornerRadius = UDim.new(0, 5)
 
 local output = Instance.new("TextLabel")
-output.Size = UDim2.new(1, -20, 0, 195)
+output.Size = UDim2.new(1, -20, 0, 215)
 output.Position = UDim2.new(0, 10, 0, 78)
 output.BackgroundColor3 = Color3.fromRGB(13, 15, 20)
 output.Text = "Belum ada prop dipilih."
@@ -77,12 +77,10 @@ output.TextYAlignment = Enum.TextYAlignment.Top
 output.Parent = frame
 Instance.new("UICorner", output).CornerRadius = UDim.new(0, 5)
 
--- ✅ Fungsi untuk membersihkan prefix "Prop" pada nama owner
+-- ✅ Bersihkan prefix "Prop" dari nama owner
 local function cleanOwnerName(name)
     if not name then return "" end
-    -- Hapus prefix "Prop" (case-insensitive) di awal string
-    local cleaned = name:gsub("^[Pp][Rr][Oo][Pp]", "")
-    return cleaned
+    return name:gsub("^[Pp][Rr][Oo][Pp]", "")
 end
 
 local function getPropOwner(target)
@@ -101,14 +99,12 @@ local function getPropOwner(target)
                     rawValue = obj.ClassName
                 end
 
-                -- ✅ Bersihkan prefix "Prop" dari value owner
                 local cleanedOwner = cleanOwnerName(rawValue)
 
                 local attributes = obj:GetAttributes()
                 local extra = {}
 
                 for key, val in pairs(attributes) do
-                    -- Bersihkan juga kalau attribute mengandung nama owner
                     table.insert(extra, key .. " = " .. tostring(val))
                 end
 
@@ -124,6 +120,37 @@ local function getPropOwner(target)
     end
 
     return nil
+end
+
+-- ✅ Fungsi untuk fire RemoteEvent ke server
+local function fireToServer(ownerId, propObject, propPosition)
+    -- Cari folder user di Workspace
+    local userFolder = workspace:FindFirstChild(ownerId)
+    if not userFolder then
+        return false, "Folder user '" .. ownerId .. "' tidak ditemukan di Workspace"
+    end
+
+    -- Cari PropMaker
+    local propMaker = userFolder:FindFirstChild("PropMaker")
+    if not propMaker then
+        return false, "PropMaker tidak ditemukan di " .. ownerId
+    end
+
+    -- Cari Tool_PropMake
+    local toolPropMake = propMaker:FindFirstChild("Tool_PropMake")
+    if not toolPropMake or not toolPropMake:IsA("RemoteEvent") then
+        return false, "Tool_PropMake (RemoteEvent) tidak ditemukan di " .. ownerId .. ".PropMaker"
+    end
+
+    -- Cari objek Touch di prop
+    local touchPart = propObject:FindFirstChild("Touch")
+    if not touchPart then
+        return false, "Part 'Touch' tidak ditemukan di prop " .. propObject.Name
+    end
+
+    -- Fire ke server
+    toolPropMake:FireServer(touchPart, propPosition)
+    return true, "Fired ke " .. ownerId .. ".PropMaker.Tool_PropMake"
 end
 
 local mouse = player:GetMouse()
@@ -146,8 +173,9 @@ mouse.Button1Down:Connect(function()
     status.Text = "PropOwner ditemukan!"
 
     -- ✅ Ambil posisi prop
-    local propPos = prop:IsA("BasePart") and prop.Position or (prop:FindFirstChildWhichIsA("BasePart") and prop:FindFirstChildWhichIsA("BasePart").Position)
-    local posText = propPos and string.format("X=%.1f, Y=%.1f, Z=%.1f", propPos.X, propPos.Y, propPos.Z) or "N/A"
+    local propPos = prop:IsA("BasePart") and prop.Position
+        or (prop:FindFirstChildWhichIsA("BasePart") and prop:FindFirstChildWhichIsA("BasePart").Position)
+    local posText = propPos and string.format("X=%.2f, Y=%.2f, Z=%.2f", propPos.X, propPos.Y, propPos.Z) or "N/A"
 
     local lines = {
         "PROP: " .. prop.Name,
@@ -155,12 +183,26 @@ mouse.Button1Down:Connect(function()
         "OWNER OBJECT: " .. ownerObject:GetFullName(),
         "CLASS: " .. ownerObject.ClassName,
         "OWNER RAW: " .. rawValue,
-        "OWNER ID: " .. cleanedOwner,     -- ✅ ID owner tanpa prefix "Prop"
-        "LOCATION: " .. posText           -- ✅ Lokasi prop
+        "OWNER ID: " .. cleanedOwner,
+        "LOCATION: " .. posText
     }
 
     for _, item in ipairs(extra) do
         table.insert(lines, "ATTRIBUTE: " .. item)
+    end
+
+    -- ✅ Fire ke server
+    if propPos then
+        local ok, msg = fireToServer(cleanedOwner, prop, propPos)
+        if ok then
+            table.insert(lines, "STATUS: ✅ " .. msg)
+            status.Text = "Fired ke server!"
+        else
+            table.insert(lines, "STATUS: ❌ " .. msg)
+            status.Text = "Gagal fire ke server"
+        end
+    else
+        table.insert(lines, "STATUS: ❌ Posisi prop tidak diketahui")
     end
 
     output.Text = table.concat(lines, "\n")
@@ -183,7 +225,7 @@ minimize.MouseButton1Click:Connect(function()
     minimized = not minimized
     status.Visible = not minimized
     output.Visible = not minimized
-    frame.Size = minimized and UDim2.new(0, 310, 0, 35) or UDim2.new(0, 310, 0, 300)
+    frame.Size = minimized and UDim2.new(0, 310, 0, 35) or UDim2.new(0, 310, 0, 320)
     minimize.Text = minimized and "+" or "-"
 end)
 
