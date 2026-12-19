@@ -1,7 +1,14 @@
+
+--====================================================
+-- PROP OWNER DETECTOR V2
+-- CLICK DETECTION | OWNER IDENTIFICATION
+-- REMOTE VALIDATION | HIGHLIGHT
+--====================================================
+
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
-local player = Players.LocalPlayer
 
+local player = Players.LocalPlayer
 local RootFolder = workspace:WaitForChild("WorkspaceCom"):WaitForChild("001_TrafficCones")
 
 local old = game.CoreGui:FindFirstChild("PropOwnerDetector")
@@ -13,27 +20,15 @@ gui.ResetOnSpawn = false
 gui.Parent = game.CoreGui
 
 local frame = Instance.new("Frame")
-frame.Size = UDim2.new(0, 310, 0, 320)
-frame.Position = UDim2.new(0.5, -155, 0.5, -160)
+frame.Size = UDim2.fromOffset(330, 350)
+frame.Position = UDim2.new(0.5, -165, 0.5, -175)
 frame.BackgroundColor3 = Color3.fromRGB(20, 22, 29)
 frame.BorderSizePixel = 0
 frame.Parent = gui
 
-local corner = Instance.new("UICorner", frame)
-corner.CornerRadius = UDim.new(0, 9)
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 9)
 
-local title = Instance.new("TextLabel")
-title.Size = UDim2.new(1, -80, 0, 35)
-title.Position = UDim2.new(0, 10, 0, 0)
-title.BackgroundTransparency = 1
-title.Text = "PROPOWNER DETECTOR"
-title.TextColor3 = Color3.new(1, 1, 1)
-title.Font = Enum.Font.GothamBold
-title.TextSize = 13
-title.TextXAlignment = Enum.TextXAlignment.Left
-title.Parent = frame
-
-local function makeButton(text, pos, size, color)
+local function makeButton(text, pos, size, color, parent)
     local b = Instance.new("TextButton")
     b.Size = size
     b.Position = pos
@@ -43,17 +38,39 @@ local function makeButton(text, pos, size, color)
     b.Font = Enum.Font.GothamBold
     b.TextSize = 11
     b.BorderSizePixel = 0
-    b.Parent = frame
+    b.Parent = parent or frame
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
     return b
 end
 
-local minimize = makeButton("-", UDim2.new(1, -62, 0, 5), UDim2.new(0, 25, 0, 24), Color3.fromRGB(55, 60, 75))
-local close = makeButton("X", UDim2.new(1, -32, 0, 5), UDim2.new(0, 25, 0, 24), Color3.fromRGB(170, 55, 55))
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 0, 35)
+title.Position = UDim2.fromOffset(10, 0)
+title.BackgroundTransparency = 1
+title.Text = "PROPOWNER DETECTOR V2"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local minimize = makeButton(
+    "-",
+    UDim2.new(1, -62, 0, 5),
+    UDim2.fromOffset(25, 24),
+    Color3.fromRGB(55, 60, 75)
+)
+
+local close = makeButton(
+    "X",
+    UDim2.new(1, -32, 0, 5),
+    UDim2.fromOffset(25, 24),
+    Color3.fromRGB(170, 55, 55)
+)
 
 local status = Instance.new("TextLabel")
 status.Size = UDim2.new(1, -20, 0, 28)
-status.Position = UDim2.new(0, 10, 0, 40)
+status.Position = UDim2.fromOffset(10, 40)
 status.BackgroundColor3 = Color3.fromRGB(31, 35, 44)
 status.Text = "Klik prop untuk memeriksa PropOwner"
 status.TextColor3 = Color3.fromRGB(180, 190, 210)
@@ -61,51 +78,68 @@ status.Font = Enum.Font.Gotham
 status.TextSize = 10
 status.TextWrapped = true
 status.Parent = frame
+
 Instance.new("UICorner", status).CornerRadius = UDim.new(0, 5)
 
 local output = Instance.new("TextLabel")
-output.Size = UDim2.new(1, -20, 0, 215)
-output.Position = UDim2.new(0, 10, 0, 78)
+output.Size = UDim2.new(1, -20, 0, 235)
+output.Position = UDim2.fromOffset(10, 78)
 output.BackgroundColor3 = Color3.fromRGB(13, 15, 20)
 output.Text = "Belum ada prop dipilih."
 output.TextColor3 = Color3.fromRGB(220, 225, 235)
 output.Font = Enum.Font.Code
-output.TextSize = 11
+output.TextSize = 10
 output.TextWrapped = true
 output.TextXAlignment = Enum.TextXAlignment.Left
 output.TextYAlignment = Enum.TextYAlignment.Top
 output.Parent = frame
+
 Instance.new("UICorner", output).CornerRadius = UDim.new(0, 5)
 
--- ✅ Bersihkan prefix "Prop" dari nama owner
+local highlight
+
+--====================================================
+-- OWNER NAME
+--====================================================
+
 local function cleanOwnerName(name)
-    if not name then return "" end
+    if not name then
+        return ""
+    end
+
     return name:gsub("^[Pp][Rr][Oo][Pp]", "")
 end
+
+--====================================================
+-- PROPOWNER DETECTION
+--====================================================
 
 local function getPropOwner(target)
     local current = target
 
     while current and current ~= RootFolder do
+
         for _, obj in ipairs(current:GetDescendants()) do
+
             if obj.Name == "PropOwner" then
+
                 local rawValue = ""
 
                 if obj:IsA("ValueBase") then
                     rawValue = tostring(obj.Value)
-                elseif obj:IsA("StringValue") then
-                    rawValue = obj.Value
                 else
                     rawValue = obj.ClassName
                 end
 
                 local cleanedOwner = cleanOwnerName(rawValue)
 
-                local attributes = obj:GetAttributes()
                 local extra = {}
 
-                for key, val in pairs(attributes) do
-                    table.insert(extra, key .. " = " .. tostring(val))
+                for key, value in pairs(obj:GetAttributes()) do
+                    table.insert(
+                        extra,
+                        key .. " = " .. tostring(value)
+                    )
                 end
 
                 return current, obj, rawValue, cleanedOwner, extra
@@ -122,150 +156,228 @@ local function getPropOwner(target)
     return nil
 end
 
--- ✅ FIRE LANGSUNG KE SERVER (path yang terbukti berhasil)
-local function fireToServer(ownerId, propObject)
-    -- 1. Ambil RemoteEvent: workspace.<ownerId>.PropMaker.Tool_PropMake
+--====================================================
+-- REMOTE DETECTION
+--====================================================
+
+local function getRemote(ownerId)
+
     local userFolder = workspace:FindFirstChild(ownerId)
+
     if not userFolder then
-        return false, "Folder user '" .. ownerId .. "' tidak ada di workspace"
+        return nil, "Folder owner tidak ditemukan: " .. ownerId
     end
 
     local propMaker = userFolder:FindFirstChild("PropMaker")
+
     if not propMaker then
-        return false, "PropMaker tidak ada di " .. ownerId
+        return nil, "PropMaker tidak ditemukan"
     end
 
     local remote = propMaker:FindFirstChild("Tool_PropMake")
+
     if not remote then
-        return false, "Tool_PropMake tidak ada di " .. ownerId .. ".PropMaker"
+        return nil, "Tool_PropMake tidak ditemukan"
     end
+
     if not remote:IsA("RemoteEvent") then
-        return false, "Tool_PropMake bukan RemoteEvent (Class: " .. remote.ClassName .. ")"
+        return nil, "Objek bukan RemoteEvent"
     end
 
-    -- 2. Ambil Touch part dari prop object
-    local touchPart = propObject:FindFirstChild("Touch")
-    if not touchPart then
-        touchPart = propObject:FindFirstChild("Touch", true)
-    end
-    if not touchPart then
-        return false, "Part 'Touch' tidak ada di " .. propObject.Name
-    end
-    if not touchPart:IsA("BasePart") then
-        return false, "Touch bukan BasePart (Class: " .. touchPart.ClassName .. ")"
-    end
-
-    -- 3. Ambil posisi Touch part
-    local pos = touchPart.Position
-
-    -- 4. FIRE!
-    remote:FireServer(touchPart, pos)
-
-    return true, "Fired ke " .. remote:GetFullName(), touchPart, pos
+    return remote
 end
 
+--====================================================
+-- TOUCH DETECTION
+--====================================================
+
+local function getTouch(prop)
+
+    local touch = prop:FindFirstChild("Touch")
+
+    if not touch then
+        touch = prop:FindFirstChild("Touch", true)
+    end
+
+    if not touch then
+        return nil, "Touch tidak ditemukan"
+    end
+
+    if not touch:IsA("BasePart") then
+        return nil, "Touch bukan BasePart"
+    end
+
+    return touch
+end
+
+--====================================================
+-- CLICK DETECTION
+--====================================================
+
 local mouse = player:GetMouse()
-local selectedHighlight
 
-mouse.Button1Down:Connect(function()
-    if not frame.Visible then return end
+local function inspectProp(target)
 
-    local target = mouse.Target
-    if not target or not target:IsDescendantOf(RootFolder) then return end
-
-    local prop, ownerObject, rawValue, cleanedOwner, extra = getPropOwner(target)
-
-    if not prop then
-        status.Text = "PropOwner tidak ditemukan"
-        output.Text = "Prop: " .. target.Name .. "\nTidak memiliki descendant bernama PropOwner."
+    if not target or not target:IsDescendantOf(RootFolder) then
         return
     end
 
-    status.Text = "PropOwner ditemukan!"
+    local prop, ownerObject, rawValue, ownerId, extra =
+        getPropOwner(target)
+
+    if not prop then
+        status.Text = "PropOwner tidak ditemukan"
+
+        output.Text =
+            "PART: " .. target.Name ..
+            "\nTidak ditemukan PropOwner pada hierarchy prop."
+
+        return
+    end
+
+    local remote, remoteError = getRemote(ownerId)
+    local touch, touchError = getTouch(prop)
 
     local lines = {
         "PROP: " .. prop.Name,
         "PART: " .. target.Name,
         "OWNER OBJECT: " .. ownerObject:GetFullName(),
-        "CLASS: " .. ownerObject.ClassName,
         "OWNER RAW: " .. rawValue,
-        "OWNER ID: " .. cleanedOwner
+        "OWNER ID: " .. ownerId,
+        "",
+        "REMOTE DETECTION:"
     }
+
+    if remote then
+        table.insert(lines, "REMOTE: " .. remote:GetFullName())
+        table.insert(lines, "CLASS: " .. remote.ClassName)
+    else
+        table.insert(lines, "ERROR: " .. remoteError)
+    end
+
+    table.insert(lines, "")
+    table.insert(lines, "TOUCH DETECTION:")
+
+    if touch then
+        local pos = touch.Position
+
+        table.insert(lines, "TOUCH: " .. touch:GetFullName())
+
+        table.insert(
+            lines,
+            string.format(
+                "POSITION: %.2f, %.2f, %.2f",
+                pos.X,
+                pos.Y,
+                pos.Z
+            )
+        )
+    else
+        table.insert(lines, "ERROR: " .. touchError)
+    end
 
     for _, item in ipairs(extra) do
         table.insert(lines, "ATTRIBUTE: " .. item)
     end
 
-    -- ✅ FIRE LANGSUNG KE SERVER
-    local ok, msg, touchPart, pos = fireToServer(cleanedOwner, prop)
-
-    if ok then
-        table.insert(lines, "STATUS: ✅ " .. msg)
-        table.insert(lines, "TOUCH: " .. touchPart:GetFullName())
-        table.insert(lines, "POS: " .. string.format("%.2f, %.2f, %.2f", pos.X, pos.Y, pos.Z))
-        status.Text = "🔥 Fired ke server!"
+    if remote and touch then
+        status.Text = "OWNER + REMOTE + TOUCH DITEMUKAN"
+    elseif not remote then
+        status.Text = "OWNER DITEMUKAN, REMOTE TIDAK ADA"
     else
-        table.insert(lines, "STATUS: ❌ " .. msg)
-        status.Text = "Gagal fire ke server"
+        status.Text = "OWNER DITEMUKAN, TOUCH TIDAK ADA"
     end
 
     output.Text = table.concat(lines, "\n")
 
-    if selectedHighlight then
-        selectedHighlight:Destroy()
+    if highlight then
+        highlight:Destroy()
     end
 
-    selectedHighlight = Instance.new("Highlight")
-    selectedHighlight.Adornee = prop
-    selectedHighlight.FillColor = Color3.fromRGB(0, 190, 255)
-    selectedHighlight.OutlineColor = Color3.fromRGB(255, 255, 255)
-    selectedHighlight.FillTransparency = 0.75
-    selectedHighlight.Parent = gui
+    highlight = Instance.new("Highlight")
+    highlight.Adornee = prop
+    highlight.FillColor = Color3.fromRGB(0, 190, 255)
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = 0.75
+    highlight.Parent = gui
+end
+
+mouse.Button1Down:Connect(function()
+    if not frame.Visible then
+        return
+    end
+
+    inspectProp(mouse.Target)
 end)
+
+--====================================================
+-- MINIMIZE
+--====================================================
 
 local minimized = false
 
 minimize.MouseButton1Click:Connect(function()
+
     minimized = not minimized
+
     status.Visible = not minimized
     output.Visible = not minimized
-    frame.Size = minimized and UDim2.new(0, 310, 0, 35) or UDim2.new(0, 310, 0, 320)
+
+    frame.Size = minimized
+        and UDim2.fromOffset(330, 35)
+        or UDim2.fromOffset(330, 350)
+
     minimize.Text = minimized and "+" or "-"
 end)
 
+--====================================================
+-- CLOSE CONFIRMATION
+--====================================================
+
 close.MouseButton1Click:Connect(function()
+
+    if frame:FindFirstChild("ConfirmBox") then
+        return
+    end
+
     local confirm = Instance.new("Frame")
-    confirm.Size = UDim2.new(0, 220, 0, 100)
+    confirm.Name = "ConfirmBox"
+    confirm.Size = UDim2.fromOffset(220, 100)
     confirm.Position = UDim2.new(0.5, -110, 0.5, -50)
     confirm.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
-    confirm.Parent = gui
+    confirm.ZIndex = 10
+    confirm.Parent = frame
+
     Instance.new("UICorner", confirm).CornerRadius = UDim.new(0, 8)
 
     local msg = Instance.new("TextLabel")
     msg.Size = UDim2.new(1, -10, 0, 40)
-    msg.Position = UDim2.new(0, 5, 0, 5)
+    msg.Position = UDim2.fromOffset(5, 5)
     msg.BackgroundTransparency = 1
     msg.Text = "Yakin ingin menutup detector?"
     msg.TextColor3 = Color3.new(1, 1, 1)
     msg.Font = Enum.Font.Gotham
     msg.TextSize = 11
+    msg.ZIndex = 11
     msg.Parent = confirm
 
-    local yes = Instance.new("TextButton")
-    yes.Size = UDim2.new(0, 90, 0, 28)
-    yes.Position = UDim2.new(0, 12, 0, 60)
-    yes.Text = "YA"
-    yes.BackgroundColor3 = Color3.fromRGB(170, 55, 55)
-    yes.TextColor3 = Color3.new(1, 1, 1)
-    yes.Parent = confirm
+    local yes = makeButton(
+        "YA",
+        UDim2.fromOffset(12, 60),
+        UDim2.fromOffset(90, 28),
+        Color3.fromRGB(170, 55, 55),
+        confirm
+    )
+    yes.ZIndex = 11
 
-    local no = Instance.new("TextButton")
-    no.Size = UDim2.new(0, 90, 0, 28)
-    no.Position = UDim2.new(1, -102, 0, 60)
-    no.Text = "BATAL"
-    no.BackgroundColor3 = Color3.fromRGB(55, 65, 85)
-    no.TextColor3 = Color3.new(1, 1, 1)
-    no.Parent = confirm
+    local no = makeButton(
+        "BATAL",
+        UDim2.new(1, -102, 0, 60),
+        UDim2.fromOffset(90, 28),
+        Color3.fromRGB(55, 65, 85),
+        confirm
+    )
+    no.ZIndex = 11
 
     yes.MouseButton1Click:Connect(function()
         gui:Destroy()
@@ -276,10 +388,19 @@ close.MouseButton1Click:Connect(function()
     end)
 end)
 
-local dragging, dragStart, startPos
+--====================================================
+-- DRAG
+--====================================================
+
+local dragging = false
+local dragStart
+local startPos
 
 frame.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
         dragging = true
         dragStart = input.Position
         startPos = frame.Position
@@ -287,19 +408,30 @@ frame.InputBegan:Connect(function(input)
 end)
 
 UIS.InputChanged:Connect(function(input)
-    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+
         local delta = input.Position - dragStart
+
         frame.Position = UDim2.new(
-            startPos.X.Scale, startPos.X.Offset + delta.X,
-            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
         )
     end
 end)
 
 UIS.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
         dragging = false
     end
 end)
 
-print("✅ PropOwnerDetector loaded - klik prop untuk auto-fire!")
+print("PROP OWNER DETECTOR V2 LOADED")
