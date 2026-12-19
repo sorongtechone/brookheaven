@@ -1,676 +1,257 @@
---====================================================
--- XLORD PROP MEASURE & HUMAN LAYOUT (15 slot, chain)
--- Tangan & kaki disambung berantai supaya prop benar-benar
--- menempel satu sama lain (tanpa celah).
--- Bahu diturunkan satu tingkat prop dari puncak torso.
---====================================================
-
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
+local UIS = game:GetService("UserInputService")
+local player = Players.LocalPlayer
 
-local localPlayer = Players.LocalPlayer
-local playerGui = localPlayer:WaitForChild("PlayerGui")
+local RootFolder = workspace:WaitForChild("WorkspaceCom"):WaitForChild("001_TrafficCones")
 
-for _, child in ipairs(playerGui:GetChildren()) do
-    if child:IsA("ScreenGui") and child.Name:find("XLORD_PropMeasure") then
-        child:Destroy()
-    end
-end
+local old = game.CoreGui:FindFirstChild("PropOwnerDetector")
+if old then old:Destroy() end
 
-local connections = {}
-local function listen(conn) table.insert(connections, conn); return conn end
+local gui = Instance.new("ScreenGui")
+gui.Name = "PropOwnerDetector"
+gui.ResetOnSpawn = false
+gui.Parent = game.CoreGui
 
-local function round(obj, r)
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, r or 8)
-    c.Parent = obj
-end
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 310, 0, 300)
+frame.Position = UDim2.new(0.5, -155, 0.5, -150)
+frame.BackgroundColor3 = Color3.fromRGB(20, 22, 29)
+frame.BorderSizePixel = 0
+frame.Parent = gui
 
-local COLORS = {
-    panel = Color3.fromRGB(25, 27, 38),
-    field = Color3.fromRGB(43, 46, 62),
-    list = Color3.fromRGB(33, 36, 49),
-    green = Color3.fromRGB(42, 143, 100),
-    red = Color3.fromRGB(205, 55, 65),
-    purple = Color3.fromRGB(119, 74, 190),
-    orange = Color3.fromRGB(185, 105, 38),
-    blue = Color3.fromRGB(49, 104, 215),
-}
+local corner = Instance.new("UICorner", frame)
+corner.CornerRadius = UDim.new(0, 9)
 
-local function button(parent, name, caption, color)
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -80, 0, 35)
+title.Position = UDim2.new(0, 10, 0, 0)
+title.BackgroundTransparency = 1
+title.Text = "PROPOWNER DETECTOR"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 13
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = frame
+
+local function makeButton(text, pos, size, color)
     local b = Instance.new("TextButton")
-    b.Name = name
+    b.Size = size
+    b.Position = pos
     b.BackgroundColor3 = color
-    b.BorderSizePixel = 0
-    b.Text = caption
+    b.Text = text
     b.TextColor3 = Color3.new(1, 1, 1)
-    b.TextSize = 12
     b.Font = Enum.Font.GothamBold
-    b.AutoButtonColor = true
-    b.Parent = parent
-    round(b, 7)
+    b.TextSize = 11
+    b.BorderSizePixel = 0
+    b.Parent = frame
+    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
     return b
 end
 
---====================================================
--- GUI
---====================================================
-local gui = Instance.new("ScreenGui")
-gui.Name = "XLORD_PropMeasure"
-gui.ResetOnSpawn = false
-gui.IgnoreGuiInset = true
-gui.DisplayOrder = 999
-gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-gui.Parent = playerGui
-
-local main = Instance.new("Frame")
-main.Name = "Main"
-main.Position = UDim2.fromOffset(20, 20)
-main.Size = UDim2.fromOffset(320, 480)
-main.BackgroundColor3 = COLORS.panel
-main.BackgroundTransparency = 0.1
-main.BorderSizePixel = 0
-main.Active = true
-main.Parent = gui
-round(main, 12)
-
-local header = Instance.new("TextLabel")
-header.Name = "DragHeader"
-header.BackgroundTransparency = 1
-header.Text = "PROP MEASURE | HUMAN (CHAIN)"
-header.Position = UDim2.fromOffset(10, 0)
-header.Size = UDim2.fromOffset(250, 40)
-header.TextXAlignment = Enum.TextXAlignment.Left
-header.TextColor3 = Color3.new(1, 1, 1)
-header.TextSize = 13
-header.Font = Enum.Font.GothamBold
-header.Active = true
-header.Parent = main
-
-local closeBtn = button(main, "Close", "X", COLORS.red)
-closeBtn.Size = UDim2.fromOffset(28, 28)
-closeBtn.Position = UDim2.fromOffset(282, 6)
-
-local scanBtn = button(main, "Scan", "SCAN & UKUR PROP SAYA", COLORS.purple)
-scanBtn.Position = UDim2.fromOffset(10, 46)
-scanBtn.Size = UDim2.fromOffset(300, 32)
-
-local layoutBtn = button(main, "Layout", "SUSUN JADI ORANG", COLORS.green)
-layoutBtn.Position = UDim2.fromOffset(10, 84)
-layoutBtn.Size = UDim2.fromOffset(145, 34)
-
-local stopBtn = button(main, "Stop", "STOP", COLORS.red)
-stopBtn.Position = UDim2.fromOffset(165, 84)
-stopBtn.Size = UDim2.fromOffset(145, 34)
-
--- Parameter
-local function makeField(labelText, defaultText, x, y, w)
-    local lbl = Instance.new("TextLabel")
-    lbl.BackgroundTransparency = 1
-    lbl.Text = labelText
-    lbl.Position = UDim2.fromOffset(x, y)
-    lbl.Size = UDim2.fromOffset(w, 16)
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.TextColor3 = Color3.fromRGB(200, 205, 220)
-    lbl.TextSize = 10
-    lbl.Font = Enum.Font.Gotham
-    lbl.Parent = main
-    local box = Instance.new("TextBox")
-    box.BackgroundColor3 = COLORS.field
-    box.BorderSizePixel = 0
-    box.Text = defaultText
-    box.Position = UDim2.fromOffset(x, y + 17)
-    box.Size = UDim2.fromOffset(w, 26)
-    box.TextColor3 = Color3.new(1, 1, 1)
-    box.TextSize = 11
-    box.Font = Enum.Font.Gotham
-    box.ClearTextOnFocus = false
-    box.Parent = main
-    round(box, 6)
-    return box
-end
-
-local scaleBox = makeField("Skala tubuh:", "2", 10, 126, 92)
-local gapBox   = makeField("Celah antar prop:", "0", 110, 126, 92)
-local distBox  = makeField("Jarak ke kamu:", "8", 210, 126, 92)
-
-local info = Instance.new("TextLabel")
-info.Name = "Info"
-info.BackgroundTransparency = 1
-info.Text = "Prop: 0 | Slot terisi: 0"
-info.Position = UDim2.fromOffset(10, 176)
-info.Size = UDim2.fromOffset(300, 20)
-info.TextXAlignment = Enum.TextXAlignment.Left
-info.TextColor3 = Color3.fromRGB(140, 205, 255)
-info.TextSize = 12
-info.Font = Enum.Font.GothamBold
-info.Parent = main
-
-local listFrame = Instance.new("ScrollingFrame")
-listFrame.Name = "PropList"
-listFrame.BackgroundColor3 = COLORS.list
-listFrame.BorderSizePixel = 0
-listFrame.Position = UDim2.fromOffset(10, 200)
-listFrame.Size = UDim2.fromOffset(300, 220)
-listFrame.ScrollBarThickness = 4
-listFrame.CanvasSize = UDim2.fromOffset(0, 0)
-listFrame.Parent = main
-round(listFrame, 8)
-
-local listLayout = Instance.new("UIListLayout")
-listLayout.Padding = UDim.new(0, 3)
-listLayout.Parent = listFrame
+local minimize = makeButton("-", UDim2.new(1, -62, 0, 5), UDim2.new(0, 25, 0, 24), Color3.fromRGB(55, 60, 75))
+local close = makeButton("X", UDim2.new(1, -32, 0, 5), UDim2.new(0, 25, 0, 24), Color3.fromRGB(170, 55, 55))
 
 local status = Instance.new("TextLabel")
-status.Name = "Status"
-status.BackgroundTransparency = 1
-status.Text = "Siap | Scan prop dulu"
-status.Position = UDim2.fromOffset(10, 426)
-status.Size = UDim2.fromOffset(300, 46)
-status.TextWrapped = true
-status.TextXAlignment = Enum.TextXAlignment.Left
-status.TextColor3 = Color3.fromRGB(190, 194, 207)
-status.TextSize = 11
+status.Size = UDim2.new(1, -20, 0, 28)
+status.Position = UDim2.new(0, 10, 0, 40)
+status.BackgroundColor3 = Color3.fromRGB(31, 35, 44)
+status.Text = "Klik prop untuk memeriksa PropOwner"
+status.TextColor3 = Color3.fromRGB(180, 190, 210)
 status.Font = Enum.Font.Gotham
-status.Parent = main
+status.TextSize = 10
+status.TextWrapped = true
+status.Parent = frame
+Instance.new("UICorner", status).CornerRadius = UDim.new(0, 5)
 
-local function setStatus(msg)
-    if gui.Parent then status.Text = tostring(msg) end
+local output = Instance.new("TextLabel")
+output.Size = UDim2.new(1, -20, 0, 195)
+output.Position = UDim2.new(0, 10, 0, 78)
+output.BackgroundColor3 = Color3.fromRGB(13, 15, 20)
+output.Text = "Belum ada prop dipilih."
+output.TextColor3 = Color3.fromRGB(220, 225, 235)
+output.Font = Enum.Font.Code
+output.TextSize = 11
+output.TextWrapped = true
+output.TextXAlignment = Enum.TextXAlignment.Left
+output.TextYAlignment = Enum.TextYAlignment.Top
+output.Parent = frame
+Instance.new("UICorner", output).CornerRadius = UDim.new(0, 5)
+
+-- ✅ Fungsi untuk membersihkan prefix "Prop" pada nama owner
+local function cleanOwnerName(name)
+    if not name then return "" end
+    -- Hapus prefix "Prop" (case-insensitive) di awal string
+    local cleaned = name:gsub("^[Pp][Rr][Oo][Pp]", "")
+    return cleaned
 end
 
---====================================================
--- STATE
---====================================================
-local myProps = {}
-local assignedSlots = {}
-local layoutRunning = false
-local layoutToken = 0
+local function getPropOwner(target)
+    local current = target
 
---====================================================
--- UKUR PROP
---====================================================
-local function measureProp(obj)
-    if obj:IsA("Model") then
-        local ok, cf, size = pcall(function()
-            return obj:GetBoundingBox()
-        end)
-        if ok and cf and size then
-            return size, cf.Position
-        end
-        local minV = Vector3.new(math.huge, math.huge, math.huge)
-        local maxV = Vector3.new(-math.huge, -math.huge, -math.huge)
-        for _, part in ipairs(obj:GetDescendants()) do
-            if part:IsA("BasePart") then
-                local p = part.Position
-                local s = part.Size * 0.5
-                minV = Vector3.new(
-                    math.min(minV.X, p.X - s.X),
-                    math.min(minV.Y, p.Y - s.Y),
-                    math.min(minV.Z, p.Z - s.Z)
-                )
-                maxV = Vector3.new(
-                    math.max(maxV.X, p.X + s.X),
-                    math.max(maxV.Y, p.Y + s.Y),
-                    math.max(maxV.Z, p.Z + s.Z)
-                )
+    while current and current ~= RootFolder do
+        for _, obj in ipairs(current:GetDescendants()) do
+            if obj.Name == "PropOwner" then
+                local rawValue = ""
+
+                if obj:IsA("ValueBase") then
+                    rawValue = tostring(obj.Value)
+                elseif obj:IsA("StringValue") then
+                    rawValue = obj.Value
+                else
+                    rawValue = obj.ClassName
+                end
+
+                -- ✅ Bersihkan prefix "Prop" dari value owner
+                local cleanedOwner = cleanOwnerName(rawValue)
+
+                local attributes = obj:GetAttributes()
+                local extra = {}
+
+                for key, val in pairs(attributes) do
+                    -- Bersihkan juga kalau attribute mengandung nama owner
+                    table.insert(extra, key .. " = " .. tostring(val))
+                end
+
+                return current, obj, rawValue, cleanedOwner, extra
             end
         end
-        if minV.X == math.huge then return Vector3.zero, obj:GetPivot().Position end
-        return (maxV - minV), (minV + maxV) * 0.5
-    elseif obj:IsA("BasePart") then
-        return obj.Size, obj.Position
+
+        if current.Parent == RootFolder then
+            break
+        end
+
+        current = current.Parent
     end
-    return Vector3.zero, Vector3.zero
+
+    return nil
 end
 
---====================================================
--- AUTO-BERDIRI
---====================================================
-local function computeStandRotation(size)
-    local sx, sy, sz = size.X, size.Y, size.Z
-    local rotation = CFrame.new()
-    local finalSize = Vector3.new(sx, sy, sz)
+local mouse = player:GetMouse()
+local selectedHighlight
 
-    if sx > sy and sx >= sz then
-        rotation = CFrame.Angles(0, 0, math.rad(90))
-        finalSize = Vector3.new(sy, sx, sz)
-    elseif sz > sy and sz > sx then
-        rotation = CFrame.Angles(math.rad(90), 0, 0)
-        finalSize = Vector3.new(sx, sz, sy)
-    end
+mouse.Button1Down:Connect(function()
+    if not frame.Visible then return end
 
-    return rotation, finalSize
-end
+    local target = mouse.Target
+    if not target or not target:IsDescendantOf(RootFolder) then return end
 
---====================================================
--- SCAN
---====================================================
-local function scanMyProps()
-    myProps = {}
-    assignedSlots = {}
-    local seen = {}
-    local username = localPlayer.Name:lower()
-    local ownedName = "prop" .. username
-    local folders = {
-        workspace:FindFirstChild("WorkspaceCom"),
-        workspace:FindFirstChild("bh_Props"),
-        workspace:FindFirstChild("Props"),
-    }
+    local prop, ownerObject, rawValue, cleanedOwner, extra = getPropOwner(target)
 
-    local function inspect(obj)
-        if not (obj:IsA("Model") or obj:IsA("BasePart")) then return end
-        if seen[obj] then return end
-        local name = obj.Name:lower()
-        local remote = obj:FindFirstChild("SetCurrentCFrame", true)
-        if not remote or not remote:IsA("RemoteFunction") then return end
-        local ownerMatch = name == ownedName
-            or (name:find("prop", 1, true) and name:find(username, 1, true))
-        if not ownerMatch then return end
-        seen[obj] = true
-
-        local size, center = measureProp(obj)
-        local standRot, finalSize = computeStandRotation(size)
-        table.insert(myProps, {
-            object = obj,
-            remote = remote,
-            size = size,
-            center = center,
-            standRotation = standRot,
-            finalSize = finalSize,
-        })
-    end
-
-    for _, folder in ipairs(folders) do
-        if folder then
-            for _, obj in ipairs(folder:GetDescendants()) do inspect(obj) end
-            inspect(folder)
-        end
-    end
-
-    table.sort(myProps, function(a, b)
-        return a.object.Name:lower() < b.object.Name:lower()
-    end)
-
-    for _, child in ipairs(listFrame:GetChildren()) do
-        if child:IsA("TextLabel") then child:Destroy() end
-    end
-
-    local standCount = 0
-    for i, data in ipairs(myProps) do
-        local s = data.size
-        local fs = data.finalSize
-        local isStanding = data.standRotation ~= CFrame.new()
-        if isStanding then standCount += 1 end
-
-        local lbl = Instance.new("TextLabel")
-        lbl.Size = UDim2.new(1, -8, 0, 40)
-        lbl.LayoutOrder = i
-        lbl.BackgroundColor3 = isStanding
-            and Color3.fromRGB(60, 80, 55)
-            or Color3.fromRGB(50, 54, 73)
-        lbl.Text = string.format(
-            " %d. %s%s\n   asli X=%.1f Y=%.1f Z=%.1f\n   pakai X=%.1f Y=%.1f",
-            i, data.object.Name,
-            isStanding and "  [BERDIRI]" or "",
-            s.X, s.Y, s.Z,
-            fs.X, fs.Y
-        )
-        lbl.TextXAlignment = Enum.TextXAlignment.Left
-        lbl.TextYAlignment = Enum.TextYAlignment.Top
-        lbl.TextColor3 = Color3.new(1, 1, 1)
-        lbl.TextSize = 10
-        lbl.Font = Enum.Font.Gotham
-        lbl.Parent = listFrame
-        round(lbl, 4)
-    end
-
-    listFrame.CanvasSize = UDim2.fromOffset(0, #myProps * 43 + 6)
-    info.Text = string.format(
-        "Prop: %d | Berdiri: %d | Slot terisi: 0",
-        #myProps, standCount
-    )
-
-    if #myProps == 0 then
-        setStatus("Tidak ada prop milikmu. Spawn prop manual dahulu.")
-    else
-        setStatus(string.format(
-            "Ditemukan %d prop (%d otomatis berdiri). Tekan SUSUN JADI ORANG.",
-            #myProps, standCount
-        ))
-    end
-end
-
-listen(scanBtn.MouseButton1Click:Connect(scanMyProps))
-
---====================================================
--- HELPERS CHAIN
---====================================================
-local function dirFromAngle(angleDeg)
-    local r = math.rad(angleDeg)
-    return Vector3.new(-math.sin(r), -math.cos(r), 0)
-end
-
---====================================================
--- SKELETON ORANG (15 slot)
---====================================================
-local function buildHumanSkeleton()
-    local S = {}
-
-    -- TORSO (5)
-    table.insert(S, { name = "Badan Bawah",  chain = "torso" })
-    table.insert(S, { name = "Badan Tengah", chain = "torso" })
-    table.insert(S, { name = "Badan Atas",   chain = "torso" })
-    table.insert(S, { name = "Leher",        chain = "torso" })
-    table.insert(S, { name = "Kepala",       chain = "torso" })
-
-    -- TANGAN KIRI (3)
-    table.insert(S, { name = "Tangan Kiri 1", chain = "armL", angle =  15 })
-    table.insert(S, { name = "Tangan Kiri 2", chain = "armL", angle =  30 })
-    table.insert(S, { name = "Tangan Kiri 3", chain = "armL", angle =  45 })
-
-    -- TANGAN KANAN (3)
-    table.insert(S, { name = "Tangan Kanan 1", chain = "armR", angle = -15 })
-    table.insert(S, { name = "Tangan Kanan 2", chain = "armR", angle = -30 })
-    table.insert(S, { name = "Tangan Kanan 3", chain = "armR", angle = -45 })
-
-    -- KAKI KIRI (2)
-    table.insert(S, { name = "Kaki Kiri 1", chain = "legL" })
-    table.insert(S, { name = "Kaki Kiri 2", chain = "legL" })
-
-    -- KAKI KANAN (2)
-    table.insert(S, { name = "Kaki Kanan 1", chain = "legR" })
-    table.insert(S, { name = "Kaki Kanan 2", chain = "legR" })
-
-    return S
-end
-
-local HUMAN_SKELETON = buildHumanSkeleton()
-
---====================================================
--- ASSIGN SLOT
---====================================================
-local PRIORITY_ORDER = {
-    "Badan Bawah", "Badan Tengah", "Badan Atas",
-    "Kepala", "Leher",
-    "Tangan Kiri 1", "Tangan Kanan 1",
-    "Tangan Kiri 2", "Tangan Kanan 2",
-    "Tangan Kiri 3", "Tangan Kanan 3",
-    "Kaki Kiri 1", "Kaki Kanan 1",
-    "Kaki Kiri 2", "Kaki Kanan 2",
-}
-
-local function assignSlots(scale, gap)
-    assignedSlots = {}
-    if #myProps == 0 then return end
-
-    local sumY = 0
-    for _, d in ipairs(myProps) do sumY = sumY + d.finalSize.Y end
-    local avgHeight = sumY / #myProps
-    local bodyHeight = avgHeight * 8 * scale
-
-    local byName = {}
-    for _, slot in ipairs(HUMAN_SKELETON) do byName[slot.name] = slot end
-
-    local ordered = {}
-    for _, slotName in ipairs(PRIORITY_ORDER) do
-        if #ordered >= #myProps then break end
-        if byName[slotName] then
-            table.insert(ordered, slotName)
-        end
-    end
-
-    local result = {}
-
-    ------------------------------------------------
-    -- TORSO: berantai vertikal dari pinggul ke atas
-    ------------------------------------------------
-    local torsoSlots = {}
-    for i, name in ipairs(ordered) do
-        if byName[name].chain == "torso" then
-            table.insert(torsoSlots, { name = name, data = myProps[i] })
-        end
-    end
-
-    local torsoBaseY = 0.35 * bodyHeight
-    local cursorY = torsoBaseY
-
-    -- susun dari bawah ke atas
-    for idx = #torsoSlots, 1, -1 do
-        local entry = torsoSlots[idx]
-        local h = entry.data.finalSize.Y * scale
-        result[entry.name] = {
-            data = entry.data,
-            localPos = Vector3.new(0, cursorY + h * 0.5, 0),
-            localRot = CFrame.new(),
-        }
-        cursorY = cursorY + h + gap
-    end
-
-    -- ==== BAHU: turun satu tingkat prop dari puncak torso ====
-    -- cursorY sekarang = ujung atas torso (setelah + gap).
-    -- Pangkal prop torso teratas berada di (cursorY - gap - topTorsoH).
-    -- Letakkan bahu di titik itu supaya sejajar pangkal kepala,
-    -- bukan sejajar ujung kepala.
-    local topTorsoH = 0
-    if #torsoSlots > 0 then
-        topTorsoH = torsoSlots[1].data.finalSize.Y * scale
-    end
-    local shoulderY = cursorY - gap - topTorsoH
-    local shoulderX = 0.35 * bodyHeight * 0.25
-
-    local function buildArm(prefix, startX, startY, angleList)
-        local armSlots = {}
-        for i, name in ipairs(ordered) do
-            if name:sub(1, #prefix) == prefix then
-                table.insert(armSlots, { name = name, data = myProps[i] })
-            end
-        end
-        table.sort(armSlots, function(a, b)
-            local na = tonumber(a.name:match("(%d+)$")) or 0
-            local nb = tonumber(b.name:match("(%d+)$")) or 0
-            return na < nb
-        end)
-
-        local baseX = startX
-        local baseY = startY
-        for idx, entry in ipairs(armSlots) do
-            local len = entry.data.finalSize.Y * scale
-            local angle = angleList[idx] or 0
-            local dir = dirFromAngle(angle)
-
-            local centerX = baseX + dir.X * len * 0.5
-            local centerY = baseY + dir.Y * len * 0.5
-            local rot = CFrame.Angles(0, 0, math.rad(-angle))
-
-            result[entry.name] = {
-                data = entry.data,
-                localPos = Vector3.new(centerX, centerY, 0),
-                localRot = rot,
-            }
-
-            baseX = baseX + dir.X * (len + gap)
-            baseY = baseY + dir.Y * (len + gap)
-        end
-    end
-
-    buildArm("Tangan Kiri",  -shoulderX, shoulderY, { 15, 30, 45 })
-    buildArm("Tangan Kanan",  shoulderX, shoulderY, { -15, -30, -45 })
-
-    ------------------------------------------------
-    -- KAKI: berantai dari pinggul ke bawah
-    ------------------------------------------------
-    local hipX = 0.18 * bodyHeight * 0.25
-    local hipY = torsoBaseY
-
-    local function buildLeg(prefix, startX, startY)
-        local legSlots = {}
-        for i, name in ipairs(ordered) do
-            if name:sub(1, #prefix) == prefix then
-                table.insert(legSlots, { name = name, data = myProps[i] })
-            end
-        end
-        table.sort(legSlots, function(a, b)
-            local na = tonumber(a.name:match("(%d+)$")) or 0
-            local nb = tonumber(b.name:match("(%d+)$")) or 0
-            return na < nb
-        end)
-
-        local baseX = startX
-        local baseY = startY
-        for idx, entry in ipairs(legSlots) do
-            local len = entry.data.finalSize.Y * scale
-            local dir = Vector3.new(0, -1, 0)
-
-            local centerX = baseX + dir.X * len * 0.5
-            local centerY = baseY + dir.Y * len * 0.5
-
-            result[entry.name] = {
-                data = entry.data,
-                localPos = Vector3.new(centerX, centerY, 0),
-                localRot = CFrame.new(),
-            }
-
-            baseX = baseX + dir.X * (len + gap)
-            baseY = baseY + dir.Y * (len + gap)
-        end
-    end
-
-    buildLeg("Kaki Kiri",  -hipX, hipY)
-    buildLeg("Kaki Kanan",  hipX, hipY)
-
-    ------------------------------------------------
-    -- Kumpulkan hasil ke assignedSlots
-    ------------------------------------------------
-    for _, slotName in ipairs(PRIORITY_ORDER) do
-        local entry = result[slotName]
-        if entry then
-            table.insert(assignedSlots, {
-                data = entry.data,
-                name = slotName,
-                localPos = entry.localPos,
-                localRot = entry.localRot,
-            })
-        end
-    end
-
-    info.Text = string.format(
-        "Prop: %d | Slot terisi: %d | Tinggi: %.1f",
-        #myProps, #assignedSlots, bodyHeight
-    )
-end
-
---====================================================
--- SUSUN JADI ORANG (mengikuti player)
---====================================================
-local function stopLayout()
-    layoutRunning = false
-    layoutToken += 1
-    setStatus("Layout dihentikan.")
-end
-
-local function startLayout()
-    if layoutRunning then return end
-    if #myProps == 0 then setStatus("Scan prop dulu.") return end
-
-    local scale = math.clamp(tonumber(scaleBox.Text) or 2, 0.5, 10)
-    local gap   = math.clamp(tonumber(gapBox.Text) or 0, 0, 10)
-    local dist  = math.clamp(tonumber(distBox.Text) or 8, 2, 60)
-
-    assignSlots(scale, gap)
-    if #assignedSlots == 0 then
-        setStatus("Slot tubuh kosong. Butuh minimal 1 prop.")
+    if not prop then
+        status.Text = "PropOwner tidak ditemukan"
+        output.Text = "Prop: " .. target.Name .. "\nTidak memiliki descendant bernama PropOwner."
         return
     end
 
-    layoutRunning = true
-    layoutToken += 1
-    local myToken = layoutToken
-    setStatus(string.format(
-        "Menyusun %d prop jadi orang...", #assignedSlots
-    ))
+    status.Text = "PropOwner ditemukan!"
 
-    listen(RunService.Heartbeat:Connect(function()
-        if not layoutRunning or layoutToken ~= myToken then return end
-        if not gui.Parent then stopLayout() return end
+    -- ✅ Ambil posisi prop
+    local propPos = prop:IsA("BasePart") and prop.Position or (prop:FindFirstChildWhichIsA("BasePart") and prop:FindFirstChildWhichIsA("BasePart").Position)
+    local posText = propPos and string.format("X=%.1f, Y=%.1f, Z=%.1f", propPos.X, propPos.Y, propPos.Z) or "N/A"
 
-        local char = localPlayer.Character
-        local root = char and char:FindFirstChild("HumanoidRootPart")
-        if not root then return end
+    local lines = {
+        "PROP: " .. prop.Name,
+        "PART: " .. target.Name,
+        "OWNER OBJECT: " .. ownerObject:GetFullName(),
+        "CLASS: " .. ownerObject.ClassName,
+        "OWNER RAW: " .. rawValue,
+        "OWNER ID: " .. cleanedOwner,     -- ✅ ID owner tanpa prefix "Prop"
+        "LOCATION: " .. posText           -- ✅ Lokasi prop
+    }
 
-        local back = root.CFrame.LookVector * -dist
-        local centerPos = root.Position + back
-        local centerCF = CFrame.new(centerPos, centerPos + root.CFrame.LookVector)
+    for _, item in ipairs(extra) do
+        table.insert(lines, "ATTRIBUTE: " .. item)
+    end
 
-        local okCount, errCount = 0, 0
-        for _, slot in ipairs(assignedSlots) do
-            local data = slot.data
-            local remote = data.remote
-            if remote and remote.Parent and remote:IsA("RemoteFunction") then
-                local worldPos = centerCF * slot.localPos
-                local goalCF = CFrame.new(worldPos)
-                    * centerCF.Rotation
-                    * slot.localRot
-                    * data.standRotation
+    output.Text = table.concat(lines, "\n")
 
-                local ok = pcall(function()
-                    remote:InvokeServer(goalCF)
-                end)
-                if ok then okCount += 1 else errCount += 1 end
-            else
-                errCount += 1
-            end
-        end
+    if selectedHighlight then
+        selectedHighlight:Destroy()
+    end
 
-        setStatus(string.format(
-            "Orang ON | OK: %d | Err: %d",
-            okCount, errCount
-        ))
-    end))
-end
+    selectedHighlight = Instance.new("Highlight")
+    selectedHighlight.Adornee = prop
+    selectedHighlight.FillColor = Color3.fromRGB(0, 190, 255)
+    selectedHighlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    selectedHighlight.FillTransparency = 0.75
+    selectedHighlight.Parent = gui
+end)
 
-listen(layoutBtn.MouseButton1Click:Connect(startLayout))
-listen(stopBtn.MouseButton1Click:Connect(stopLayout))
+local minimized = false
 
---====================================================
--- DRAG
---====================================================
-local dragging = false
-local dragStart
-local startPos
-listen(header.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1
-       or input.UserInputType == Enum.UserInputType.Touch then
+minimize.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    status.Visible = not minimized
+    output.Visible = not minimized
+    frame.Size = minimized and UDim2.new(0, 310, 0, 35) or UDim2.new(0, 310, 0, 300)
+    minimize.Text = minimized and "+" or "-"
+end)
+
+close.MouseButton1Click:Connect(function()
+    local confirm = Instance.new("Frame")
+    confirm.Size = UDim2.new(0, 220, 0, 100)
+    confirm.Position = UDim2.new(0.5, -110, 0.5, -50)
+    confirm.BackgroundColor3 = Color3.fromRGB(30, 32, 40)
+    confirm.Parent = gui
+    Instance.new("UICorner", confirm).CornerRadius = UDim.new(0, 8)
+
+    local msg = Instance.new("TextLabel")
+    msg.Size = UDim2.new(1, -10, 0, 40)
+    msg.Position = UDim2.new(0, 5, 0, 5)
+    msg.BackgroundTransparency = 1
+    msg.Text = "Yakin ingin menutup detector?"
+    msg.TextColor3 = Color3.new(1, 1, 1)
+    msg.Font = Enum.Font.Gotham
+    msg.TextSize = 11
+    msg.Parent = confirm
+
+    local yes = Instance.new("TextButton")
+    yes.Size = UDim2.new(0, 90, 0, 28)
+    yes.Position = UDim2.new(0, 12, 0, 60)
+    yes.Text = "YA"
+    yes.BackgroundColor3 = Color3.fromRGB(170, 55, 55)
+    yes.TextColor3 = Color3.new(1, 1, 1)
+    yes.Parent = confirm
+
+    local no = Instance.new("TextButton")
+    no.Size = UDim2.new(0, 90, 0, 28)
+    no.Position = UDim2.new(1, -102, 0, 60)
+    no.Text = "BATAL"
+    no.BackgroundColor3 = Color3.fromRGB(55, 65, 85)
+    no.TextColor3 = Color3.new(1, 1, 1)
+    no.Parent = confirm
+
+    yes.MouseButton1Click:Connect(function()
+        gui:Destroy()
+    end)
+
+    no.MouseButton1Click:Connect(function()
+        confirm:Destroy()
+    end)
+end)
+
+local dragging, dragStart, startPos
+
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         dragging = true
         dragStart = input.Position
-        startPos = main.Position
-        input.Changed:Connect(function()
-            if input.UserInputState == Enum.UserInputState.End then dragging = false end
-        end)
+        startPos = frame.Position
     end
-end))
-listen(UserInputService.InputChanged:Connect(function(input)
-    if not dragging then return end
-    if input.UserInputType == Enum.UserInputType.MouseMovement
-       or input.UserInputType == Enum.UserInputType.Touch then
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
         local delta = input.Position - dragStart
-        main.Position = UDim2.new(
+        frame.Position = UDim2.new(
             startPos.X.Scale, startPos.X.Offset + delta.X,
             startPos.Y.Scale, startPos.Y.Offset + delta.Y
         )
     end
-end))
-
-listen(closeBtn.MouseButton1Click:Connect(function() gui:Destroy() end))
-
-gui.Destroying:Connect(function()
-    layoutRunning = false
-    layoutToken += 1
-    for _, c in ipairs(connections) do
-        if c.Connected then c:Disconnect() end
-    end
-    table.clear(connections)
 end)
 
-setStatus("Siap | Tekan SCAN & UKUR PROP SAYA")
-print("[XLORD Prop Measure | Human Chain] Loaded")
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
