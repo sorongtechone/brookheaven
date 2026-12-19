@@ -7,10 +7,13 @@
     - ESP unlimited distance (MaxDistance = 0, distance slider removed)
     - Overhead bubble appears on SENDER's head, not LocalPlayer
     - Sender matching via UserId first, fallback to name
+    - ESP now always shows username (no separate toggle)
+    - ESP tags refresh in realtime when players join/leave
+    - RP Name info text removed, ESP button moved up
 
     CHANGELOG v8.3:
     - Player ESP integration into Settings tab
-    - ESP ON/OFF toggle, username toggle
+    - ESP ON/OFF toggle
     - ESP tag doesn't conflict with overhead bubble (different object names)
 
     CHANGELOG v8.2:
@@ -83,7 +86,6 @@ local DEV_USERID = 11842683015
 -- ESP STATE
 -- ============================================
 local ESP_ACTIVE = true
-local SHOW_USERNAME = true
 local ESP_TAGS = {}         -- [player] = BillboardGui
 local ESP_CONNECTIONS = {}
 
@@ -239,11 +241,8 @@ end
 -- ESP CORE LOGIC (UNLIMITED DISTANCE)
 -- ============================================
 local function buildEspText(plr)
-    if SHOW_USERNAME then
-        return (plr.DisplayName or plr.Name) .. " @" .. plr.Name
-    else
-        return (plr.DisplayName or plr.Name)
-    end
+    -- Always show DisplayName @Username
+    return (plr.DisplayName or plr.Name) .. " @" .. plr.Name
 end
 
 local function createEspTag(plr)
@@ -1766,30 +1765,19 @@ RGBToggleBtn.Activated:Connect(function()
     end
 end)
 
-local RPNameInfo = Instance.new("TextLabel")
-RPNameInfo.Size = UDim2.new(1, -60, 0, 18)
-RPNameInfo.Position = UDim2.new(0, 30, 0, 248)
-RPNameInfo.BackgroundTransparency = 1
-RPNameInfo.Text = "RP Name is automatically set when the script runs."
-RPNameInfo.TextColor3 = Color3.fromRGB(150, 150, 290)
-RPNameInfo.Font = Enum.Font.Gotham
-RPNameInfo.TextSize = 10
-RPNameInfo.TextXAlignment = Enum.TextXAlignment.Left
-RPNameInfo.Parent = SettingsScroll
-
 -- ============================================
 -- ESP SECTION (inside Settings)
 -- ============================================
 local ESPDivider = Instance.new("Frame")
 ESPDivider.Size = UDim2.new(1, -60, 0, 1)
-ESPDivider.Position = UDim2.new(0, 30, 0, 275)
+ESPDivider.Position = UDim2.new(0, 30, 0, 248)
 ESPDivider.BackgroundColor3 = Color3.fromRGB(60, 60, 70)
 ESPDivider.BorderSizePixel = 0
 ESPDivider.Parent = SettingsScroll
 
 local ESPTitle = Instance.new("TextLabel")
 ESPTitle.Size = UDim2.new(1, -60, 0, 20)
-ESPTitle.Position = UDim2.new(0, 30, 0, 288)
+ESPTitle.Position = UDim2.new(0, 30, 0, 260)
 ESPTitle.BackgroundTransparency = 1
 ESPTitle.Text = "PLAYER ESP (UNLIMITED)"
 ESPTitle.TextColor3 = CurrentThemeColor
@@ -1798,10 +1786,10 @@ ESPTitle.TextSize = 11
 ESPTitle.TextXAlignment = Enum.TextXAlignment.Left
 ESPTitle.Parent = SettingsScroll
 
--- Toggle ESP
+-- Toggle ESP (with username always shown)
 local ESPToggleBtn = Instance.new("TextButton")
 ESPToggleBtn.Size = UDim2.new(1, -60, 0, 32)
-ESPToggleBtn.Position = UDim2.new(0, 30, 0, 315)
+ESPToggleBtn.Position = UDim2.new(0, 30, 0, 287)
 ESPToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
 ESPToggleBtn.Text = "  ESP: ON"
 ESPToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -1827,48 +1815,11 @@ ESPToggleBtn.Activated:Connect(function()
     refreshAllEsp()
 end)
 
--- Toggle Username
-local UsernameToggleBtn = Instance.new("TextButton")
-UsernameToggleBtn.Size = UDim2.new(1, -60, 0, 32)
-UsernameToggleBtn.Position = UDim2.new(0, 30, 0, 354)
-UsernameToggleBtn.BackgroundColor3 = Color3.fromRGB(20, 45, 35)
-UsernameToggleBtn.Text = "  Username: ON"
-UsernameToggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-UsernameToggleBtn.Font = Enum.Font.GothamBold
-UsernameToggleBtn.TextSize = 11
-UsernameToggleBtn.TextXAlignment = Enum.TextXAlignment.Left
-UsernameToggleBtn.Parent = SettingsScroll
-
-local UsernameCorner = Instance.new("UICorner")
-UsernameCorner.CornerRadius = UDim.new(0, 8)
-UsernameCorner.Parent = UsernameToggleBtn
-
-local UsernameStroke = Instance.new("UIStroke")
-UsernameStroke.Thickness = 1.5
-UsernameStroke.Color = CurrentThemeColor
-UsernameStroke.Parent = UsernameToggleBtn
-
-UsernameToggleBtn.Activated:Connect(function()
-    SHOW_USERNAME = not SHOW_USERNAME
-    UsernameToggleBtn.Text = "  Username: " .. (SHOW_USERNAME and "ON" or "OFF")
-    UsernameToggleBtn.BackgroundColor3 = SHOW_USERNAME and Color3.fromRGB(20, 45, 35) or Color3.fromRGB(45, 20, 35)
-    UsernameStroke.Color = SHOW_USERNAME and CurrentThemeColor or Color3.fromRGB(80, 80, 220)
-    for plr, bb in pairs(ESP_TAGS) do
-        if bb and bb.Parent then
-            local f = bb:FindFirstChildOfClass("Frame")
-            if f then
-                local lbl = f:FindFirstChild("EspLabel")
-                if lbl then lbl.Text = buildEspText(plr) end
-            end
-        end
-    end
-end)
-
 -- Player counter
 local CountLabel = Instance.new("TextLabel")
 CountLabel.Name = "EspCountLabel"
 CountLabel.Size = UDim2.new(1, -60, 0, 16)
-CountLabel.Position = UDim2.new(0, 30, 0, 394)
+CountLabel.Position = UDim2.new(0, 30, 0, 326)
 CountLabel.BackgroundTransparency = 1
 CountLabel.Text = "Tracked: 0 players"
 CountLabel.TextColor3 = TEXT_MUTED
@@ -2068,7 +2019,7 @@ TutorialText.Text = "CHAT\n"
     .. "• Folder = choose a sticker.\n\n"
     .. "PLAYER ESP\n"
     .. "• ESP = show names above all players' heads.\n"
-    .. "• Username = show or hide @username.\n"
+    .. "• Username is always shown (@username).\n"
     .. "• Unlimited distance (visible from far away).\n\n"
     .. "Using SERVERS Tab\n"
     .. "• Click REFRESH, wait for the loading timer to finish (max ~1 minute).\n"
@@ -2504,6 +2455,16 @@ local function startChatSystem()
     table.insert(ESP_CONNECTIONS, Players.PlayerAdded:Connect(hookPlayer))
     table.insert(ESP_CONNECTIONS, Players.PlayerRemoving:Connect(removeEspTag))
     refreshAllEsp()
+
+    -- Realtime ESP refresh when players join/leave
+    table.insert(ESP_CONNECTIONS, Players.PlayerAdded:Connect(function(plr)
+        task.wait(0.5)
+        if ESP_ACTIVE then refreshAllEsp() end
+    end))
+    table.insert(ESP_CONNECTIONS, Players.PlayerRemoving:Connect(function()
+        task.wait(0.3)
+        if ESP_ACTIVE then refreshAllEsp() end
+    end))
 
     task.spawn(function()
         while task.wait(1.5) do
