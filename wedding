@@ -1,0 +1,2063 @@
+--====================================================
+-- WEDDING CEREMONY V4.7
+-- 4 WALL + 2 TUBELAMP + 1 LIGHTARCH + 2 CHAIR
+-- HOLLOW CUBE | ONLY OWN PROPS
+-- TUBELAMP: FRONT LEFT + RIGHT OF BOTTOM WALL
+-- LIGHTARCH: BACK CENTER OF BOTTOM WALL
+-- CHAIRS: BACK SIDE-BY-SIDE | 5 STUDS CENTER DISTANCE
+--====================================================
+
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local RS = game:GetService("ReplicatedStorage")
+
+local LP = Players.LocalPlayer
+local PG = LP:WaitForChild("PlayerGui")
+
+local old = PG:FindFirstChild("WeddingCeremony")
+if old then old:Destroy() end
+
+--====================================================
+-- CONFIG
+--====================================================
+
+local MY_TAG = string.lower(LP.Name)
+
+local FOOT_Y_OFFSET = 0
+
+local SCAN_FOLDER_PATH = {
+    "WorkspaceCom",
+    "001_TrafficCones"
+}
+
+local ALLOWED_IDS = {
+    "Wall"
+}
+
+local TUBE_ID = "TubeLamp"
+local TUBE_COUNT = 2
+
+local LIGHT_ARCH_ID = "LightArch"
+
+local CHAIR_ID = "FurnitureRockingChair"
+local CHAIR_COUNT = 2
+local CHAIR_SPACING = 3.5
+local CHAIR_BACK_OFFSET = 1
+local CHAIR_HEIGHT_OFFSET = 0
+
+local TUBE_INSET = 1.8
+local TUBE_HEIGHT_ABOVE_WALL = 0
+local TUBE_FRONT_OFFSET = 5
+
+local LIGHT_ARCH_BACK_OFFSET = 4
+local LIGHT_ARCH_HEIGHT_OFFSET = 0
+
+local PROP_REMOTE
+
+do
+    local folder = RS:FindFirstChild("Remotes")
+    local remote = folder and folder:FindFirstChild("PropEditable_Request")
+
+    if remote and remote:IsA("RemoteFunction") then
+        PROP_REMOTE = remote
+    end
+end
+
+--====================================================
+-- COLORS
+--====================================================
+
+local COLORS = {
+    bg = Color3.fromRGB(20, 22, 28),
+    panel = Color3.fromRGB(28, 31, 40),
+    field = Color3.fromRGB(40, 44, 56),
+    output = Color3.fromRGB(14, 16, 20),
+    text = Color3.fromRGB(235, 240, 250),
+    subtext = Color3.fromRGB(150, 160, 180),
+    accent = Color3.fromRGB(80, 150, 255),
+    green = Color3.fromRGB(60, 200, 120),
+    red = Color3.fromRGB(220, 70, 70),
+    yellow = Color3.fromRGB(240, 190, 70),
+    purple = Color3.fromRGB(150, 100, 230),
+    cyan = Color3.fromRGB(0, 200, 255)
+}
+
+--====================================================
+-- HELPERS
+--====================================================
+
+local function isMyProp(obj)
+    return obj
+        and string.lower(obj.Name):find(MY_TAG, 1, true) ~= nil
+end
+
+local function getPropSize(obj)
+    if obj:IsA("BasePart") then
+        return obj.Size
+    elseif obj:IsA("Model") then
+        local ok, _, size = pcall(function()
+            return obj:GetBoundingBox()
+        end)
+
+        if ok then return size end
+    end
+
+    return Vector3.new(1, 1, 1)
+end
+
+local function getPropPos(obj)
+    if obj:IsA("BasePart") then
+        return obj.Position
+    elseif obj:IsA("Model") then
+        local ok, cf = pcall(function()
+            return obj:GetBoundingBox()
+        end)
+
+        if ok then return cf.Position end
+    end
+
+    return Vector3.zero
+end
+
+local function getBoundingBoxCF(obj)
+    if obj:IsA("BasePart") then
+        return obj.CFrame
+    elseif obj:IsA("Model") then
+        return obj:GetBoundingBox()
+    end
+
+    return obj:GetPivot()
+end
+
+local function getPropId(obj)
+    if not obj then return "?" end
+
+    local attrId = obj:GetAttribute("id")
+
+    if attrId ~= nil then
+        return tostring(attrId)
+    end
+
+    for _, key in ipairs({
+        "Id", "ID", "PropId", "PropID", "Uid", "UID"
+    }) do
+        local v = obj:GetAttribute(key)
+
+        if v ~= nil then
+            return tostring(v)
+        end
+    end
+
+    for _, name in ipairs({
+        "PropOwner", "PropId", "PropID", "Id"
+    }) do
+        local c = obj:FindFirstChild(name, true)
+
+        if c and (
+            c:IsA("StringValue")
+            or c:IsA("IntValue")
+            or c:IsA("NumberValue")
+        ) then
+            return tostring(c.Value)
+        end
+    end
+
+    return "no-id"
+end
+
+local function isAllowedProp(obj)
+    if not isMyProp(obj) then
+        return false
+    end
+
+    local id = getPropId(obj)
+
+    for _, allowed in ipairs(ALLOWED_IDS) do
+        if id == allowed then
+            return true
+        end
+    end
+
+    return false
+end
+
+local function isTubeLamp(obj)
+    return obj
+        and isMyProp(obj)
+        and getPropId(obj) == TUBE_ID
+end
+
+local function isLightArch(obj)
+    return obj
+        and isMyProp(obj)
+        and getPropId(obj) == LIGHT_ARCH_ID
+end
+
+local function isChair(obj)
+    return obj
+        and isMyProp(obj)
+        and getPropId(obj) == CHAIR_ID
+end
+
+local function getPropPath(obj)
+    if not obj then return "?" end
+
+    local parts = {}
+    local cur = obj
+
+    while cur and cur ~= game do
+        table.insert(parts, 1, cur.Name)
+        cur = cur.Parent
+    end
+
+    return table.concat(parts, "/")
+end
+
+--====================================================
+-- MODEL BOUNDING BOX ALIGNMENT
+--====================================================
+
+local function getCenteredPivot(obj, targetBoxCF)
+    local currentPivot = obj:GetPivot()
+    local currentBox = getBoundingBoxCF(obj)
+    local pivotToBox = currentPivot:ToObjectSpace(currentBox)
+
+    return targetBoxCF * pivotToBox:Inverse()
+end
+
+local function getTargetPivot(obj, targetBoxCF, label)
+    if label == "BAWAH" then
+        return getCenteredPivot(obj, targetBoxCF)
+    end
+
+    return targetBoxCF
+end
+
+--====================================================
+-- FOLDER SCAN
+--====================================================
+
+local function getTargetFolder()
+    local cur = workspace
+
+    for _, name in ipairs(SCAN_FOLDER_PATH) do
+        cur = cur:FindFirstChild(name)
+
+        if not cur then
+            return nil
+        end
+    end
+
+    return cur
+end
+
+local function findMyProps(exclude)
+    local found = {}
+    local folder = getTargetFolder()
+
+    if not folder then
+        return found, nil
+    end
+
+    for _, child in ipairs(folder:GetChildren()) do
+        if child ~= exclude and isAllowedProp(child) then
+            table.insert(found, child)
+        end
+    end
+
+    return found, folder
+end
+
+local function findMyTubeLamps()
+    local found = {}
+    local folder = getTargetFolder()
+
+    if not folder then
+        return found, nil
+    end
+
+    for _, child in ipairs(folder:GetChildren()) do
+        if isTubeLamp(child) then
+            table.insert(found, child)
+        end
+    end
+
+    table.sort(found, function(a, b)
+        return getPropPos(a).X < getPropPos(b).X
+    end)
+
+    return found, folder
+end
+
+local function findMyLightArch()
+    local found = {}
+    local folder = getTargetFolder()
+
+    if not folder then
+        return found, nil
+    end
+
+    for _, child in ipairs(folder:GetChildren()) do
+        if isLightArch(child) then
+            table.insert(found, child)
+        end
+    end
+
+    table.sort(found, function(a, b)
+        return getPropPos(a).X < getPropPos(b).X
+    end)
+
+    return found, folder
+end
+
+local function findMyChairs()
+    local found = {}
+    local folder = getTargetFolder()
+
+    if not folder then
+        return found, nil
+    end
+
+    for _, child in ipairs(folder:GetChildren()) do
+        if isChair(child) then
+            table.insert(found, child)
+        end
+    end
+
+    table.sort(found, function(a, b)
+        return getPropPos(a).X < getPropPos(b).X
+    end)
+
+    return found, folder
+end
+
+local function findAllMyProps()
+    local found = {}
+    local folder = getTargetFolder()
+
+    if not folder then
+        return found, nil
+    end
+
+    for _, child in ipairs(folder:GetChildren()) do
+        if isMyProp(child) then
+            table.insert(found, child)
+        end
+    end
+
+    table.sort(found, function(a, b)
+        local pa = getPropPos(a)
+        local pb = getPropPos(b)
+
+        if math.abs(pa.X - pb.X) > 0.5 then
+            return pa.X < pb.X
+        end
+
+        return pa.Z < pb.Z
+    end)
+
+    return found, folder
+end
+
+--====================================================
+-- FOOT POSITION
+--====================================================
+
+local function getFootY(char)
+    local minY = math.huge
+
+    for _, part in ipairs(char:GetDescendants()) do
+        if part:IsA("BasePart")
+            and part.Name ~= "HumanoidRootPart" then
+
+            local bottom = part.Position.Y - part.Size.Y * 0.5
+
+            if bottom < minY then
+                minY = bottom
+            end
+        end
+    end
+
+    if minY == math.huge then
+        local root = char:FindFirstChild("HumanoidRootPart")
+        return root and root.Position.Y - 3 or 0
+    end
+
+    return minY
+end
+
+--====================================================
+-- GUI
+--====================================================
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "WeddingCeremony"
+gui.ResetOnSpawn = false
+gui.IgnoreGuiInset = true
+gui.DisplayOrder = 2200
+gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+gui.Parent = PG
+
+local function round(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius or 8)
+    c.Parent = obj
+end
+
+local function makeButton(parent, name, caption, color)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.BackgroundColor3 = color
+    b.BorderSizePixel = 0
+    b.Text = caption
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.TextSize = 12
+    b.Font = Enum.Font.GothamBold
+    b.AutoButtonColor = true
+    b.Parent = parent
+
+    round(b, 6)
+
+    return b
+end
+
+local main = Instance.new("Frame")
+main.Name = "Main"
+main.AnchorPoint = Vector2.new(0.5, 0.5)
+main.Position = UDim2.fromScale(0.5, 0.5)
+main.Size = UDim2.fromOffset(480, 640)
+main.BackgroundColor3 = COLORS.bg
+main.BackgroundTransparency = 0.05
+main.BorderSizePixel = 0
+main.Active = true
+main.Parent = gui
+
+round(main, 12)
+
+local stroke = Instance.new("UIStroke")
+stroke.Color = Color3.fromRGB(50, 55, 70)
+stroke.Thickness = 1.5
+stroke.Parent = main
+
+local header = Instance.new("Frame")
+header.Name = "Header"
+header.Size = UDim2.new(1, 0, 0, 40)
+header.BackgroundColor3 = COLORS.panel
+header.BorderSizePixel = 0
+header.Active = true
+header.Parent = main
+
+round(header, 12)
+
+local headerFix = Instance.new("Frame")
+headerFix.Size = UDim2.new(1, 0, 0, 8)
+headerFix.Position = UDim2.new(0, 0, 1, -8)
+headerFix.BackgroundColor3 = COLORS.panel
+headerFix.BorderSizePixel = 0
+headerFix.Parent = header
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -130, 1, 0)
+title.Position = UDim2.fromOffset(12, 0)
+title.BackgroundTransparency = 1
+title.Text = "WEDDING CEREMONY V4.7"
+title.TextColor3 = COLORS.text
+title.Font = Enum.Font.GothamBold
+title.TextSize = 12
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.Parent = header
+
+local minimizeBtn = makeButton(header, "Minimize", "_", COLORS.yellow)
+minimizeBtn.Size = UDim2.fromOffset(30, 26)
+minimizeBtn.Position = UDim2.new(1, -70, 0.5, -13)
+
+local closeBtn = makeButton(header, "Close", "X", COLORS.red)
+closeBtn.Size = UDim2.fromOffset(30, 26)
+closeBtn.Position = UDim2.new(1, -36, 0.5, -13)
+
+local statusBar = Instance.new("TextLabel")
+statusBar.Name = "Status"
+statusBar.Size = UDim2.new(1, -20, 0, 28)
+statusBar.Position = UDim2.fromOffset(10, 48)
+statusBar.BackgroundColor3 = COLORS.field
+statusBar.BorderSizePixel = 0
+statusBar.Text = "ONLY PROP: " .. MY_TAG
+statusBar.TextColor3 = COLORS.subtext
+statusBar.Font = Enum.Font.Gotham
+statusBar.TextSize = 11
+statusBar.TextWrapped = true
+statusBar.Parent = main
+
+round(statusBar, 6)
+
+--====================================================
+-- TAB BAR
+--====================================================
+
+local tabBar = Instance.new("Frame")
+tabBar.Name = "TabBar"
+tabBar.Size = UDim2.new(1, -20, 0, 28)
+tabBar.Position = UDim2.fromOffset(10, 82)
+tabBar.BackgroundColor3 = COLORS.panel
+tabBar.BorderSizePixel = 0
+tabBar.Parent = main
+
+round(tabBar, 6)
+
+local tabLayout = Instance.new("UIListLayout")
+tabLayout.FillDirection = Enum.FillDirection.Horizontal
+tabLayout.Padding = UDim.new(0, 4)
+tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
+tabLayout.Parent = tabBar
+
+local tabPadding = Instance.new("UIPadding")
+tabPadding.PaddingLeft = UDim.new(0, 4)
+tabPadding.PaddingRight = UDim.new(0, 4)
+tabPadding.PaddingTop = UDim.new(0, 3)
+tabPadding.PaddingBottom = UDim.new(0, 3)
+tabPadding.Parent = tabBar
+
+local function makeTab(name, caption, order, color)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Size = UDim2.new(0, 120, 1, 0)
+    b.BackgroundColor3 = color or COLORS.field
+    b.BorderSizePixel = 0
+    b.Text = caption
+    b.TextColor3 = COLORS.text
+    b.TextSize = 11
+    b.Font = Enum.Font.GothamBold
+    b.AutoButtonColor = true
+    b.LayoutOrder = order
+    b.Parent = tabBar
+
+    round(b, 4)
+
+    return b
+end
+
+local tabCube = makeTab("TabWedding", "WEDDING", 1, COLORS.accent)
+local tabProps = makeTab("TabProps", "SCAN PROPS", 2, COLORS.field)
+
+--====================================================
+-- PAGE CONTAINER
+--====================================================
+
+local pageCube = Instance.new("Frame")
+pageCube.Name = "PageWedding"
+pageCube.Size = UDim2.new(1, -20, 1, -140)
+pageCube.Position = UDim2.fromOffset(10, 118)
+pageCube.BackgroundTransparency = 1
+pageCube.Parent = main
+
+local pageProps = Instance.new("Frame")
+pageProps.Name = "PageProps"
+pageProps.Size = UDim2.new(1, -20, 1, -140)
+pageProps.Position = UDim2.fromOffset(10, 118)
+pageProps.BackgroundTransparency = 1
+pageProps.Visible = false
+pageProps.Parent = main
+
+--====================================================
+-- WEDDING ACTION ROW
+--====================================================
+
+local actionRow = Instance.new("Frame")
+actionRow.Size = UDim2.new(1, 0, 0, 30)
+actionRow.BackgroundTransparency = 1
+actionRow.Parent = pageCube
+
+local scanBtn = makeButton(actionRow, "Scan", "SCAN 4+2+1+2", COLORS.accent)
+scanBtn.Size = UDim2.new(0.24, -4, 1, 0)
+
+local followBtn = makeButton(actionRow, "Follow", "FOLLOW", COLORS.green)
+followBtn.Size = UDim2.new(0.24, -4, 1, 0)
+followBtn.Position = UDim2.new(0.24, 4, 0, 0)
+
+local stopBtn = makeButton(actionRow, "Stop", "STOP", COLORS.red)
+stopBtn.Size = UDim2.new(0.20, -4, 1, 0)
+stopBtn.Position = UDim2.new(0.48, 4, 0, 0)
+
+local copyBtn = makeButton(actionRow, "Copy", "COPY", COLORS.purple)
+copyBtn.Size = UDim2.new(0.28, -4, 1, 0)
+copyBtn.Position = UDim2.new(0.68, 4, 0, 0)
+
+--====================================================
+-- WEDDING OUTPUT
+--====================================================
+
+local output = Instance.new("ScrollingFrame")
+output.Name = "Output"
+output.Size = UDim2.new(1, 0, 1, -36)
+output.Position = UDim2.fromOffset(0, 36)
+output.BackgroundColor3 = COLORS.output
+output.BorderSizePixel = 0
+output.ScrollBarThickness = 6
+output.ScrollBarImageColor3 = COLORS.accent
+output.CanvasSize = UDim2.fromOffset(0, 0)
+output.ScrollingDirection = Enum.ScrollingDirection.Y
+output.Parent = pageCube
+
+round(output, 6)
+
+local padding = Instance.new("UIPadding")
+padding.PaddingTop = UDim.new(0, 8)
+padding.PaddingBottom = UDim.new(0, 8)
+padding.PaddingLeft = UDim.new(0, 10)
+padding.PaddingRight = UDim.new(0, 10)
+padding.Parent = output
+
+local layout = Instance.new("UIListLayout")
+layout.Padding = UDim.new(0, 4)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout.Parent = output
+
+--====================================================
+-- PROPS PAGE
+--====================================================
+
+local propsActionRow = Instance.new("Frame")
+propsActionRow.Size = UDim2.new(1, 0, 0, 30)
+propsActionRow.BackgroundTransparency = 1
+propsActionRow.Parent = pageProps
+
+local refreshPropsBtn = makeButton(propsActionRow, "Refresh", "REFRESH", COLORS.accent)
+refreshPropsBtn.Size = UDim2.new(0.50, -4, 1, 0)
+
+local copyPropsBtn = makeButton(propsActionRow, "CopyProps", "COPY ALL", COLORS.purple)
+copyPropsBtn.Size = UDim2.new(0.50, -4, 1, 0)
+copyPropsBtn.Position = UDim2.new(0.50, 4, 0, 0)
+
+local propsOutput = Instance.new("ScrollingFrame")
+propsOutput.Name = "PropsOutput"
+propsOutput.Size = UDim2.new(1, 0, 1, -36)
+propsOutput.Position = UDim2.fromOffset(0, 36)
+propsOutput.BackgroundColor3 = COLORS.output
+propsOutput.BorderSizePixel = 0
+propsOutput.ScrollBarThickness = 6
+propsOutput.ScrollBarImageColor3 = COLORS.accent
+propsOutput.CanvasSize = UDim2.fromOffset(0, 0)
+propsOutput.ScrollingDirection = Enum.ScrollingDirection.Y
+propsOutput.Parent = pageProps
+
+round(propsOutput, 6)
+
+local propsPadding = Instance.new("UIPadding")
+propsPadding.PaddingTop = UDim.new(0, 8)
+propsPadding.PaddingBottom = UDim.new(0, 8)
+propsPadding.PaddingLeft = UDim.new(0, 10)
+propsPadding.PaddingRight = UDim.new(0, 10)
+propsPadding.Parent = propsOutput
+
+local propsLayout = Instance.new("UIListLayout")
+propsLayout.Padding = UDim.new(0, 4)
+propsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+propsLayout.Parent = propsOutput
+
+--====================================================
+-- CANVAS UPDATE
+--====================================================
+
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    output.CanvasSize = UDim2.fromOffset(0, layout.AbsoluteContentSize.Y + 20)
+end)
+
+propsLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    propsOutput.CanvasSize = UDim2.fromOffset(0, propsLayout.AbsoluteContentSize.Y + 20)
+end)
+
+--====================================================
+-- OUTPUT HELPERS
+--====================================================
+
+local outputOrder = 0
+local propsOutputOrder = 0
+
+local function addLine(text, color, height)
+    outputOrder += 1
+
+    local line = Instance.new("TextLabel")
+    line.Size = UDim2.new(1, 0, 0, height or 18)
+    line.BackgroundTransparency = 1
+    line.Text = text
+    line.TextColor3 = color or COLORS.text
+    line.Font = Enum.Font.Code
+    line.TextSize = 12
+    line.TextXAlignment = Enum.TextXAlignment.Left
+    line.TextYAlignment = Enum.TextYAlignment.Top
+    line.TextWrapped = true
+    line.LayoutOrder = outputOrder
+    line.Parent = output
+
+    return line
+end
+
+local function clearOutput()
+    for _, child in ipairs(output:GetChildren()) do
+        if child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+
+    outputOrder = 0
+end
+
+local function addPropsLine(text, color, height)
+    propsOutputOrder += 1
+
+    local line = Instance.new("TextLabel")
+    line.Size = UDim2.new(1, 0, 0, height or 18)
+    line.BackgroundTransparency = 1
+    line.Text = text
+    line.TextColor3 = color or COLORS.text
+    line.Font = Enum.Font.Code
+    line.TextSize = 12
+    line.TextXAlignment = Enum.TextXAlignment.Left
+    line.TextYAlignment = Enum.TextYAlignment.Top
+    line.TextWrapped = true
+    line.LayoutOrder = propsOutputOrder
+    line.Parent = propsOutput
+
+    return line
+end
+
+local function clearPropsOutput()
+    for _, child in ipairs(propsOutput:GetChildren()) do
+        if child:IsA("TextLabel") then
+            child:Destroy()
+        end
+    end
+
+    propsOutputOrder = 0
+end
+
+local function setStatus(message, color)
+    statusBar.Text = message
+    statusBar.TextColor3 = color or COLORS.subtext
+end
+
+--====================================================
+-- STATE
+--====================================================
+
+local cubeGroup
+local sourceProp
+
+local running = false
+local followToken = 0
+
+local highlights = {}
+local allMyPropsCache = {}
+
+--====================================================
+-- CUBE LAYOUT
+--====================================================
+
+local function computeSideLayout(props)
+    local refSize = getPropSize(props[1])
+
+    local sx = refSize.X
+    local sz = refSize.Z
+    local sy = sx
+
+    local sizes = {}
+
+    for i, p in ipairs(props) do
+        sizes[i] = getPropSize(p)
+    end
+
+    local rotations = {
+        CFrame.Angles(0, math.rad(90), 0),
+        CFrame.Angles(0, math.rad(-90), 0),
+        CFrame.Angles(math.rad(90), 0, 0),
+        CFrame.Angles(0, math.rad(180), 0)
+    }
+
+    local labels = {
+        "KANAN",
+        "KIRI",
+        "BAWAH",
+        "BELAKANG"
+    }
+
+    local baseOffsets = {
+        Vector3.new(sx * 0.5, 0, 0),
+        Vector3.new(-sx * 0.5, 0, 0),
+        Vector3.new(0, -sy * 0.5, 0),
+        Vector3.new(0, 0, sx * 0.5)
+    }
+
+    local centers = {}
+
+    for i, p in ipairs(props) do
+        centers[i] = getPropPos(p)
+    end
+
+    local sum = Vector3.zero
+
+    for _, c in ipairs(centers) do
+        sum += c
+    end
+
+    local avgPos = sum / #centers
+
+    local char = LP.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+
+    local look = root and root.CFrame.LookVector
+        or Vector3.new(0, 0, -1)
+
+    local right = root and root.CFrame.RightVector
+        or Vector3.new(1, 0, 0)
+
+    local up = Vector3.new(0, 1, 0)
+
+    local assignments = {}
+    local used = {}
+
+    for i, c in ipairs(centers) do
+        local rel = c - avgPos
+
+        local localPos = Vector3.new(
+            rel:Dot(right),
+            rel:Dot(up),
+            rel:Dot(look)
+        )
+
+        local bestIdx
+        local bestDist = math.huge
+
+        for j, off in ipairs(baseOffsets) do
+            if not used[j] then
+                local expected = Vector3.new(off.X, off.Y, -off.Z)
+                local dist = (localPos - expected).Magnitude
+
+                if dist < bestDist then
+                    bestDist = dist
+                    bestIdx = j
+                end
+            end
+        end
+
+        used[bestIdx] = true
+
+        local s = sizes[i]
+        local offset
+
+        if bestIdx == 1 then
+            offset = Vector3.new(sx * 0.5 + s.Z * 0.5, 0, 0)
+        elseif bestIdx == 2 then
+            offset = Vector3.new(-sx * 0.5 - s.Z * 0.5, 0, 0)
+        elseif bestIdx == 3 then
+            offset = Vector3.new(0, -s.Z * 0.2 + 0.3, 0)
+        elseif bestIdx == 4 then
+            offset = Vector3.new(0, 0, sx * 0.5 + s.Z * 0.5)
+        end
+
+        assignments[i] = {
+            offset = offset,
+            rotation = rotations[bestIdx],
+            label = labels[bestIdx]
+        }
+    end
+
+    return {
+        size = Vector3.new(sx, sy, sz),
+        assignments = assignments
+    }
+end
+
+--====================================================
+-- BOTTOM WALL REFERENCE
+--====================================================
+
+local function getBottomWallIndex()
+    if not cubeGroup then return nil end
+
+    for i, assignment in ipairs(cubeGroup.layout.assignments) do
+        if assignment.label == "BAWAH" then
+            return i
+        end
+    end
+
+    return nil
+end
+
+--====================================================
+-- TUBELAMP TARGET CALCULATION
+--====================================================
+
+local function computeTubeTargets(baseCF, wallBoxCF)
+    local targets = {}
+
+    if not cubeGroup or not cubeGroup.tubeLamps then
+        return targets
+    end
+
+    local wallIndex = getBottomWallIndex()
+
+    if not wallIndex then
+        return targets
+    end
+
+    local wall = cubeGroup.props[wallIndex]
+
+    if not wall or not wall.Parent then
+        return targets
+    end
+
+    local wallSize = getPropSize(wall)
+    local wallTop = wallBoxCF.Position
+        + wallBoxCF.LookVector * (wallSize.Z * 0.5)
+
+    local lampRotation = baseCF - baseCF.Position
+
+    for i, lamp in ipairs(cubeGroup.tubeLamps) do
+        if lamp and lamp.Parent then
+            local lampSize = getPropSize(lamp)
+            local side = i == 1 and -1 or 1
+
+            local horizontalDistance =
+                wallSize.X * 0.5
+                - TUBE_INSET
+                - lampSize.X * 0.5
+
+            local lampCenter = wallTop
+                + baseCF.RightVector * (horizontalDistance * side)
+                + baseCF.LookVector * TUBE_FRONT_OFFSET
+                + Vector3.new(
+                    0,
+                    TUBE_HEIGHT_ABOVE_WALL + lampSize.Y * 0.5,
+                    0
+                )
+
+            local targetBoxCF = CFrame.new(lampCenter) * lampRotation
+
+            targets[i] = getCenteredPivot(lamp, targetBoxCF)
+        end
+    end
+
+    return targets
+end
+
+--====================================================
+-- LIGHTARCH TARGET CALCULATION
+--====================================================
+
+local function computeLightArchTarget(baseCF, wallBoxCF)
+    if not cubeGroup or not cubeGroup.lightArch then
+        return nil
+    end
+
+    local wallIndex = getBottomWallIndex()
+
+    if not wallIndex then
+        return nil
+    end
+
+    local wall = cubeGroup.props[wallIndex]
+    local arch = cubeGroup.lightArch
+
+    if not wall or not wall.Parent or not arch or not arch.Parent then
+        return nil
+    end
+
+    local wallSize = getPropSize(wall)
+    local archSize = getPropSize(arch)
+
+    local wallTop = wallBoxCF.Position
+        + wallBoxCF.LookVector * (wallSize.Z * 0.5)
+
+    local archCenter = wallTop
+        - baseCF.LookVector * LIGHT_ARCH_BACK_OFFSET
+        + Vector3.new(
+            0,
+            archSize.Y * 0.5 + LIGHT_ARCH_HEIGHT_OFFSET,
+            0
+        )
+
+    local archRotation = baseCF - baseCF.Position
+    local targetBoxCF = CFrame.new(archCenter) * archRotation
+
+    return getCenteredPivot(arch, targetBoxCF)
+end
+
+--====================================================
+-- CHAIR TARGET CALCULATION
+--====================================================
+
+local function computeChairTargets(baseCF, wallBoxCF)
+    local targets = {}
+
+    if not cubeGroup or not cubeGroup.chairs then
+        return targets
+    end
+
+    local wallIndex = getBottomWallIndex()
+
+    if not wallIndex then
+        return targets
+    end
+
+    local wall = cubeGroup.props[wallIndex]
+
+    if not wall or not wall.Parent then
+        return targets
+    end
+
+    local wallSize = getPropSize(wall)
+
+    local wallTop = wallBoxCF.Position
+        + wallBoxCF.LookVector * (wallSize.Z * 0.5)
+
+    local chairRotation = (baseCF - baseCF.Position)
+        * CFrame.Angles(0, math.rad(180), 0)
+
+    for i, chair in ipairs(cubeGroup.chairs) do
+        if chair and chair.Parent then
+            local chairSize = getPropSize(chair)
+
+            local side = i == 1 and -1 or 1
+
+            local chairCenter = wallTop
+                - baseCF.LookVector * CHAIR_BACK_OFFSET
+                + baseCF.RightVector * (CHAIR_SPACING * 0.5 * side)
+                + Vector3.new(
+                    0,
+                    chairSize.Y * 0.5 + CHAIR_HEIGHT_OFFSET,
+                    0
+                )
+
+            local targetBoxCF = CFrame.new(chairCenter)
+                * chairRotation
+
+            targets[i] = getCenteredPivot(chair, targetBoxCF)
+        end
+    end
+
+    return targets
+end
+
+--====================================================
+-- RENDER WEDDING INFO
+--====================================================
+
+local function renderCubeInfo()
+    clearOutput()
+
+    if not cubeGroup then
+        addLine("Belum ada props.", COLORS.yellow)
+        addLine("Klik Wall lalu SCAN 4+2+1+2.", COLORS.subtext)
+        return
+    end
+
+    addLine("WEDDING CEREMONY V4.7", COLORS.accent, 16)
+    addLine("OWNER: " .. string.upper(MY_TAG), COLORS.green, 13)
+    addLine("MODE: 4 WALL + 2 LAMP + 1 ARCH + 2 CHAIR", COLORS.yellow, 12)
+    addLine("", nil, 5)
+
+    addLine("KEY: " .. cubeGroup.key, COLORS.subtext, 11)
+    addLine("WALL: " .. #cubeGroup.props .. " / 4", COLORS.green, 13)
+    addLine("TUBELAMP: " .. #cubeGroup.tubeLamps .. " / 2", COLORS.cyan, 13)
+    addLine("LIGHTARCH: " .. (cubeGroup.lightArch and "1 / 1" or "0 / 1"), COLORS.purple, 13)
+    addLine("CHAIR: " .. #cubeGroup.chairs .. " / 2", COLORS.yellow, 13)
+
+    local sp = cubeGroup.scanParent
+
+    addLine("SCAN FOLDER: " .. tostring(sp and sp.Name or "?"), COLORS.yellow, 12)
+    addLine("SCAN PATH: " .. tostring(sp and getPropPath(sp) or "?"), COLORS.subtext, 11)
+
+    addLine("", nil, 5)
+    addLine("========== WALL ==========", COLORS.accent, 12)
+
+    for i, p in ipairs(cubeGroup.props) do
+        local a = cubeGroup.layout.assignments[i]
+
+        addLine(string.format("%d. [%s] %s", i, a.label, p.Name), COLORS.text, 12)
+        addLine("   ID: " .. getPropId(p), COLORS.cyan, 11)
+        addLine("   PATH: " .. getPropPath(p), COLORS.subtext, 10)
+    end
+
+    addLine("", nil, 5)
+    addLine("========== TUBELAMP ==========", COLORS.cyan, 12)
+
+    for i, lamp in ipairs(cubeGroup.tubeLamps) do
+        local side = i == 1 and "KIRI" or "KANAN"
+
+        addLine(string.format("%d. [%s] %s", i, side, lamp.Name), COLORS.text, 12)
+        addLine("   ID: " .. getPropId(lamp), COLORS.cyan, 11)
+        addLine("   TYPE: " .. lamp.ClassName, COLORS.subtext, 11)
+    end
+
+    addLine("", nil, 5)
+    addLine("========== LIGHTARCH ==========", COLORS.purple, 12)
+
+    if cubeGroup.lightArch then
+        addLine("1. [BELAKANG TENGAH] " .. cubeGroup.lightArch.Name, COLORS.text, 12)
+        addLine("   ID: " .. getPropId(cubeGroup.lightArch), COLORS.cyan, 11)
+        addLine("   TYPE: " .. cubeGroup.lightArch.ClassName, COLORS.subtext, 11)
+        addLine("   POSITION: BACK CENTER OF BOTTOM WALL", COLORS.purple, 11)
+        addLine("   ROTATION: UPRIGHT / FACING FRONT", COLORS.green, 11)
+    end
+
+    addLine("", nil, 5)
+    addLine("========== ROCKING CHAIR ==========", COLORS.yellow, 12)
+
+    for i, chair in ipairs(cubeGroup.chairs) do
+        addLine(string.format(
+            "%d. [%s] %s",
+            i,
+            i == 1 and "KIRI" or "KANAN",
+            chair.Name
+        ), COLORS.text, 12)
+
+        addLine("   ID: " .. getPropId(chair), COLORS.cyan, 11)
+        addLine("   TYPE: " .. chair.ClassName, COLORS.subtext, 11)
+    end
+
+    addLine("", nil, 5)
+    addLine("TUBELAMP SETTINGS", COLORS.yellow, 12)
+    addLine("INSET: " .. TUBE_INSET .. " STUD", COLORS.text, 11)
+    addLine("FRONT OFFSET: " .. TUBE_FRONT_OFFSET .. " STUD", COLORS.text, 11)
+    addLine("FOLLOW: BOTTOM WALL", COLORS.green, 11)
+
+    addLine("", nil, 5)
+    addLine("LIGHTARCH SETTINGS", COLORS.purple, 12)
+    addLine("BACK OFFSET: " .. LIGHT_ARCH_BACK_OFFSET .. " STUD", COLORS.text, 11)
+    addLine("HEIGHT OFFSET: " .. LIGHT_ARCH_HEIGHT_OFFSET .. " STUD", COLORS.text, 11)
+    addLine("ALIGNMENT: CENTER", COLORS.green, 11)
+
+    addLine("", nil, 5)
+    addLine("CHAIR SETTINGS", COLORS.yellow, 12)
+    addLine("CENTER DISTANCE: " .. CHAIR_SPACING .. " STUD", COLORS.text, 11)
+    addLine("BACK OFFSET: " .. CHAIR_BACK_OFFSET .. " STUD", COLORS.text, 11)
+    addLine("HEIGHT OFFSET: " .. CHAIR_HEIGHT_OFFSET .. " STUD", COLORS.text, 11)
+    addLine("ALIGNMENT: CENTERED PAIR", COLORS.green, 11)
+    addLine("FOLLOW: BOTTOM WALL", COLORS.green, 11)
+end
+
+--====================================================
+-- RENDER ALL PROPS
+--====================================================
+
+local function refreshPropsList()
+    clearPropsOutput()
+
+    local props, folder = findAllMyProps()
+    allMyPropsCache = props
+
+    if not folder then
+        addPropsLine("FOLDER TARGET GAK ADA", COLORS.red, 16)
+        addPropsLine("Path: " .. table.concat(SCAN_FOLDER_PATH, "/"), COLORS.subtext, 12)
+        return
+    end
+
+    addPropsLine("SCAN PROPS MILIK: " .. string.upper(MY_TAG), COLORS.accent, 16)
+    addPropsLine("FOLDER: " .. folder.Name, COLORS.yellow, 12)
+    addPropsLine("PATH: " .. getPropPath(folder), COLORS.subtext, 11)
+    addPropsLine("MODE: SEMUA ID", COLORS.yellow, 11)
+    addPropsLine("TOTAL: " .. #props .. " prop", COLORS.green, 13)
+
+    addPropsLine("", nil, 5)
+    addPropsLine("========== SEMUA PROP ==========", COLORS.accent, 12)
+
+    for i, p in ipairs(props) do
+        local id = getPropId(p)
+
+        local tag = "[SKIP]"
+        local color = COLORS.subtext
+
+        if id == "Wall" then
+            tag = "[WALL]"
+            color = COLORS.green
+        elseif id == TUBE_ID then
+            tag = "[TUBELAMP]"
+            color = COLORS.cyan
+        elseif id == LIGHT_ARCH_ID then
+            tag = "[LIGHTARCH]"
+            color = COLORS.purple
+        elseif id == CHAIR_ID then
+            tag = "[ROCKING CHAIR]"
+            color = COLORS.yellow
+        end
+
+        addPropsLine(string.format("%d. %s %s", i, p.Name, tag), color, 12)
+        addPropsLine("   ID: " .. id, COLORS.cyan, 11)
+        addPropsLine("   TYPE: " .. p.ClassName, COLORS.subtext, 11)
+
+        local pos = getPropPos(p)
+
+        addPropsLine(string.format(
+            "   POS: (%.2f, %.2f, %.2f)",
+            pos.X, pos.Y, pos.Z
+        ), COLORS.subtext, 10)
+
+        local sz = getPropSize(p)
+
+        addPropsLine(string.format(
+            "   SIZE: (%.2f, %.2f, %.2f)",
+            sz.X, sz.Y, sz.Z
+        ), COLORS.subtext, 10)
+
+        addPropsLine("   PATH: " .. getPropPath(p), COLORS.subtext, 10)
+        addPropsLine("", nil, 4)
+    end
+
+    setStatus(string.format("SCAN PROPS: %d PROP", #props), COLORS.green)
+end
+
+--====================================================
+-- SCAN WEDDING: 4 WALL + 2 LAMP + 1 ARCH + 2 CHAIR
+--====================================================
+
+local function doScan(prop)
+    if not isAllowedProp(prop) then
+        setStatus("PILIH WALL MILIKMU", COLORS.red)
+        return false
+    end
+
+    local t0 = tick()
+    local folder = getTargetFolder()
+
+    if not folder then
+        setStatus("FOLDER TARGET GAK ADA", COLORS.red)
+        return false
+    end
+
+    local others = findMyProps(prop)
+    local all = {prop}
+
+    for _, p in ipairs(others) do
+        table.insert(all, p)
+    end
+
+    table.sort(all, function(a, b)
+        local pa = getPropPos(a)
+        local pb = getPropPos(b)
+
+        if math.abs(pa.X - pb.X) > 0.5 then
+            return pa.X < pb.X
+        end
+
+        return pa.Z < pb.Z
+    end)
+
+    local lamps = findMyTubeLamps()
+    local arches = findMyLightArch()
+    local chairs = findMyChairs()
+
+    if #all < 4 then
+        clearOutput()
+        setStatus("WALL TIDAK CUKUP: " .. #all .. "/4", COLORS.red)
+        addLine("TIDAK CUKUP WALL", COLORS.red, 16)
+        addLine("WALL DITEMUKAN: " .. #all, COLORS.yellow, 12)
+        return false
+    end
+
+    if #lamps < TUBE_COUNT then
+        clearOutput()
+        setStatus("TUBELAMP TIDAK CUKUP: " .. #lamps .. "/2", COLORS.red)
+        addLine("TUBELAMP TIDAK CUKUP", COLORS.red, 16)
+        addLine("DIBUTUHKAN: 2", COLORS.yellow, 12)
+        addLine("DITEMUKAN: " .. #lamps, COLORS.subtext, 12)
+        addLine("ID FILTER: " .. TUBE_ID, COLORS.cyan, 12)
+        return false
+    end
+
+    if #arches < 1 then
+        clearOutput()
+        setStatus("LIGHTARCH TIDAK DITEMUKAN", COLORS.red)
+        addLine("LIGHTARCH TIDAK DITEMUKAN", COLORS.red, 16)
+        addLine("DIBUTUHKAN: 1", COLORS.yellow, 12)
+        addLine("ID FILTER: " .. LIGHT_ARCH_ID, COLORS.purple, 12)
+        return false
+    end
+
+    if #chairs < CHAIR_COUNT then
+        clearOutput()
+        setStatus("CHAIR TIDAK CUKUP: " .. #chairs .. "/2", COLORS.red)
+        addLine("FURNITUREROCKINGCHAIR TIDAK CUKUP", COLORS.red, 16)
+        addLine("DIBUTUHKAN: 2", COLORS.yellow, 12)
+        addLine("DITEMUKAN: " .. #chairs, COLORS.subtext, 12)
+        addLine("ID FILTER: " .. CHAIR_ID, COLORS.yellow, 12)
+        return false
+    end
+
+    local four = {}
+
+    for i = 1, 4 do
+        table.insert(four, all[i])
+    end
+
+    local twoLamps = {}
+
+    for i = 1, TUBE_COUNT do
+        table.insert(twoLamps, lamps[i])
+    end
+
+    local twoChairs = {}
+
+    for i = 1, CHAIR_COUNT do
+        table.insert(twoChairs, chairs[i])
+    end
+
+    local scanMs = (tick() - t0) * 1000
+
+    cubeGroup = {
+        key = "wedding:" .. MY_TAG,
+        props = four,
+        tubeLamps = twoLamps,
+        lightArch = arches[1],
+        chairs = twoChairs,
+        scanParent = folder,
+        scanMs = scanMs,
+        layout = computeSideLayout(four)
+    }
+
+    sourceProp = prop
+
+    renderCubeInfo()
+
+    setStatus(
+        string.format("READY | 4 WALL + 2 LAMP + 1 ARCH + 2 CHAIR | %.1fms", scanMs),
+        COLORS.green
+    )
+
+    return true
+end
+
+--====================================================
+-- HIGHLIGHT
+--====================================================
+
+local function clearHighlights()
+    for _, h in ipairs(highlights) do
+        h:Destroy()
+    end
+
+    highlights = {}
+end
+
+local function addHighlights()
+    if not cubeGroup then return end
+
+    local function createHighlight(prop, fill, outline)
+        local h = Instance.new("Highlight")
+        h.Adornee = prop
+        h.FillColor = fill
+        h.OutlineColor = outline
+        h.FillTransparency = 0.7
+        h.OutlineTransparency = 0.2
+        h.Parent = gui
+
+        table.insert(highlights, h)
+    end
+
+    for _, p in ipairs(cubeGroup.props) do
+        createHighlight(p, COLORS.purple, COLORS.cyan)
+    end
+
+    for _, lamp in ipairs(cubeGroup.tubeLamps) do
+        createHighlight(lamp, COLORS.cyan, COLORS.green)
+    end
+
+    if cubeGroup.lightArch then
+        createHighlight(cubeGroup.lightArch, COLORS.purple, COLORS.yellow)
+    end
+
+    for _, chair in ipairs(cubeGroup.chairs) do
+        createHighlight(chair, COLORS.yellow, COLORS.green)
+    end
+end
+
+--====================================================
+-- FOLLOW LOOP
+--====================================================
+
+local function followLoop(token)
+    local lastStatus = 0
+    local consecutiveErrors = 0
+    local lastNetworkUpdate = 0
+
+    local lastSentCenter
+    local lastSentLook
+
+    local inflight = false
+
+    local NETWORK_RATE = 1 / 30
+    local MOVEMENT_THRESHOLD = 0.08
+    local ROTATION_THRESHOLD = 0.005
+    local MAX_ERRORS = 5
+
+    while running and followToken == token do
+        local char = LP.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+
+        if not root then
+            RunService.Heartbeat:Wait()
+            continue
+        end
+
+        local rootCF = root.CFrame
+        local look = rootCF.LookVector
+
+        local flatLook = Vector3.new(look.X, 0, look.Z)
+
+        if flatLook.Magnitude < 0.001 then
+            flatLook = Vector3.new(0, 0, -1)
+        end
+
+        flatLook = flatLook.Unit
+
+        local footY = getFootY(char) + FOOT_Y_OFFSET
+
+        local footPos = Vector3.new(
+            rootCF.Position.X,
+            footY,
+            rootCF.Position.Z
+        )
+
+        local baseCF = CFrame.new(footPos, footPos + flatLook)
+        local targetPos = footPos
+
+        local moved = not lastSentCenter
+            or (targetPos - lastSentCenter).Magnitude > MOVEMENT_THRESHOLD
+
+        local rotated = not lastSentLook
+            or (flatLook - lastSentLook).Magnitude > ROTATION_THRESHOLD
+
+        local wallTargets = {}
+        local bottomWallBoxCF
+
+        --============================================
+        -- UPDATE 4 WALL
+        --============================================
+
+        for i, p in ipairs(cubeGroup.props) do
+            if p.Parent then
+                local a = cubeGroup.layout.assignments[i]
+
+                local targetBoxCF =
+                    baseCF
+                    * CFrame.new(a.offset)
+                    * a.rotation
+
+                if a.label == "BAWAH" then
+                    bottomWallBoxCF = targetBoxCF
+                end
+
+                local targetPivot = getTargetPivot(
+                    p,
+                    targetBoxCF,
+                    a.label
+                )
+
+                wallTargets[i] = targetPivot
+
+                pcall(function()
+                    p:PivotTo(targetPivot)
+                end)
+            end
+        end
+
+        --============================================
+        -- BUILD SYNCED PROP + TARGET LIST
+        --============================================
+
+        local currentProps = {}
+        local currentTargets = {}
+
+        local function push(prop, target)
+            if prop and prop.Parent and target then
+                table.insert(currentProps, prop)
+                table.insert(currentTargets, target)
+            end
+        end
+
+        for i, p in ipairs(cubeGroup.props) do
+            push(p, wallTargets[i])
+        end
+
+        if bottomWallBoxCF then
+            --========================================
+            -- 2 TUBELAMP
+            --========================================
+
+            local tubeTargets = computeTubeTargets(
+                baseCF,
+                bottomWallBoxCF
+            )
+
+            for i, lamp in ipairs(cubeGroup.tubeLamps) do
+                if lamp.Parent and tubeTargets[i] then
+                    pcall(function()
+                        lamp:PivotTo(tubeTargets[i])
+                    end)
+                end
+
+                push(lamp, tubeTargets[i])
+            end
+
+            --========================================
+            -- 1 LIGHTARCH
+            --========================================
+
+            local archTarget = computeLightArchTarget(
+                baseCF,
+                bottomWallBoxCF
+            )
+
+            if cubeGroup.lightArch
+                and cubeGroup.lightArch.Parent
+                and archTarget then
+
+                pcall(function()
+                    cubeGroup.lightArch:PivotTo(archTarget)
+                end)
+            end
+
+            push(cubeGroup.lightArch, archTarget)
+
+            --========================================
+            -- 2 ROCKING CHAIR
+            --========================================
+
+            local chairTargets = computeChairTargets(
+                baseCF,
+                bottomWallBoxCF
+            )
+
+            for i, chair in ipairs(cubeGroup.chairs) do
+                if chair.Parent and chairTargets[i] then
+                    pcall(function()
+                        chair:PivotTo(chairTargets[i])
+                    end)
+                end
+
+                push(chair, chairTargets[i])
+            end
+        end
+
+        --============================================
+        -- NETWORK UPDATE
+        --============================================
+
+        local now = tick()
+
+        if now - lastNetworkUpdate >= NETWORK_RATE
+            and not inflight
+            and (moved or rotated) then
+
+            lastNetworkUpdate = now
+            lastSentCenter = targetPos
+            lastSentLook = flatLook
+            inflight = true
+
+            local sendProps = currentProps
+            local sendTargets = currentTargets
+
+            task.spawn(function()
+                local allOk = #sendProps > 0
+
+                for i, p in ipairs(sendProps) do
+                    local target = sendTargets[i]
+
+                    if p
+                        and p.Parent
+                        and PROP_REMOTE
+                        and target then
+
+                        local ok, result = pcall(function()
+                            return PROP_REMOTE:InvokeServer(
+                                "SetCurrentCFrame",
+                                p,
+                                target
+                            )
+                        end)
+
+                        if not ok or result == false then
+                            allOk = false
+                        end
+                    else
+                        allOk = false
+                    end
+                end
+
+                inflight = false
+
+                if not running or followToken ~= token then
+                    return
+                end
+
+                if allOk then
+                    consecutiveErrors = 0
+
+                    if os.clock() - lastStatus >= 0.8 then
+                        setStatus(
+                            "FOLLOWING | 4 WALL + 2 LAMP + 1 ARCH + 2 CHAIR",
+                            COLORS.green
+                        )
+
+                        lastStatus = os.clock()
+                    end
+                else
+                    consecutiveErrors += 1
+
+                    if consecutiveErrors >= MAX_ERRORS then
+                        running = false
+                        setStatus("STOP: NETWORK ERROR", COLORS.red)
+                    end
+                end
+            end)
+        end
+
+        RunService.Heartbeat:Wait()
+    end
+
+    running = false
+end
+
+--====================================================
+-- CLICK PROP
+--====================================================
+
+local mouse = LP:GetMouse()
+
+mouse.Button1Down:Connect(function()
+    local target = mouse.Target
+
+    if not target then
+        return
+    end
+
+    local prop = target
+
+    while prop and prop.Parent ~= workspace do
+        if prop:IsA("Model")
+            and (
+                prop:FindFirstChild("PropOwner", true)
+                or prop:GetAttribute("id")
+            ) then
+            break
+        end
+
+        prop = prop.Parent
+    end
+
+    if not prop then
+        prop = target
+    end
+
+    if not isAllowedProp(prop) then
+        setStatus(
+            "BUKAN WALL MILIKMU | ID: " .. getPropId(prop),
+            COLORS.red
+        )
+        return
+    end
+
+    clearHighlights()
+
+    if doScan(prop) then
+        addHighlights()
+    end
+end)
+
+--====================================================
+-- TAB EVENTS
+--====================================================
+
+local function showTab(tab)
+    if tab == "wedding" then
+        pageCube.Visible = true
+        pageProps.Visible = false
+
+        tabCube.BackgroundColor3 = COLORS.accent
+        tabProps.BackgroundColor3 = COLORS.field
+    else
+        pageCube.Visible = false
+        pageProps.Visible = true
+
+        tabCube.BackgroundColor3 = COLORS.field
+        tabProps.BackgroundColor3 = COLORS.accent
+
+        refreshPropsList()
+    end
+end
+
+tabCube.MouseButton1Click:Connect(function()
+    showTab("wedding")
+end)
+
+tabProps.MouseButton1Click:Connect(function()
+    showTab("props")
+end)
+
+--====================================================
+-- SCAN BUTTON
+--====================================================
+
+scanBtn.MouseButton1Click:Connect(function()
+    if not sourceProp then
+        setStatus("KLIK WALL DULU", COLORS.yellow)
+        return
+    end
+
+    clearHighlights()
+
+    if doScan(sourceProp) then
+        addHighlights()
+    end
+end)
+
+--====================================================
+-- FOLLOW BUTTON
+--====================================================
+
+followBtn.MouseButton1Click:Connect(function()
+    if running then
+        setStatus("SUDAH RUNNING", COLORS.yellow)
+        return
+    end
+
+    if not cubeGroup then
+        setStatus("SCAN WEDDING DULU", COLORS.yellow)
+        return
+    end
+
+    if not PROP_REMOTE then
+        setStatus("REMOTE TIDAK DITEMUKAN", COLORS.red)
+        return
+    end
+
+    followToken += 1
+    running = true
+
+    setStatus("WEDDING FOLLOWING...", COLORS.green)
+
+    task.spawn(followLoop, followToken)
+end)
+
+--====================================================
+-- STOP BUTTON
+--====================================================
+
+stopBtn.MouseButton1Click:Connect(function()
+    running = false
+    followToken += 1
+
+    setStatus("STOPPED", COLORS.red)
+end)
+
+--====================================================
+-- COPY WEDDING INFO
+--====================================================
+
+copyBtn.MouseButton1Click:Connect(function()
+    if not cubeGroup then
+        setStatus("SCAN DULU", COLORS.yellow)
+        return
+    end
+
+    local lines = {}
+
+    table.insert(lines, "=== WEDDING CEREMONY V4.7 ===")
+    table.insert(lines, "USER: " .. MY_TAG)
+    table.insert(lines, "KEY: " .. cubeGroup.key)
+    table.insert(lines, "WALL: " .. #cubeGroup.props .. "/4")
+    table.insert(lines, "TUBELAMP: " .. #cubeGroup.tubeLamps .. "/2")
+    table.insert(lines, "LIGHTARCH: " .. (cubeGroup.lightArch and "1/1" or "0/1"))
+    table.insert(lines, "CHAIR: " .. #cubeGroup.chairs .. "/2")
+    table.insert(lines, "PATH: " .. getPropPath(cubeGroup.scanParent))
+    table.insert(lines, "")
+
+    table.insert(lines, "--- WALL ---")
+
+    for i, p in ipairs(cubeGroup.props) do
+        local a = cubeGroup.layout.assignments[i]
+
+        table.insert(lines, string.format("%d. [%s] %s", i, a.label, p.Name))
+        table.insert(lines, "ID: " .. getPropId(p))
+        table.insert(lines, "PATH: " .. getPropPath(p))
+    end
+
+    table.insert(lines, "")
+    table.insert(lines, "--- TUBELAMP ---")
+
+    for i, lamp in ipairs(cubeGroup.tubeLamps) do
+        table.insert(lines, string.format(
+            "%d. [%s] %s",
+            i,
+            i == 1 and "KIRI" or "KANAN",
+            lamp.Name
+        ))
+
+        table.insert(lines, "ID: " .. getPropId(lamp))
+        table.insert(lines, "PATH: " .. getPropPath(lamp))
+    end
+
+    table.insert(lines, "")
+    table.insert(lines, "--- LIGHTARCH ---")
+
+    if cubeGroup.lightArch then
+        table.insert(lines, "1. [BELAKANG TENGAH] " .. cubeGroup.lightArch.Name)
+        table.insert(lines, "ID: " .. getPropId(cubeGroup.lightArch))
+        table.insert(lines, "PATH: " .. getPropPath(cubeGroup.lightArch))
+    end
+
+    table.insert(lines, "")
+    table.insert(lines, "--- ROCKING CHAIR ---")
+
+    for i, chair in ipairs(cubeGroup.chairs) do
+        table.insert(lines, string.format(
+            "%d. [%s] %s",
+            i,
+            i == 1 and "KIRI" or "KANAN",
+            chair.Name
+        ))
+
+        table.insert(lines, "ID: " .. getPropId(chair))
+        table.insert(lines, "PATH: " .. getPropPath(chair))
+    end
+
+    table.insert(lines, "")
+    table.insert(lines, "TUBE INSET: " .. TUBE_INSET .. " STUD")
+    table.insert(lines, "TUBE FRONT OFFSET: " .. TUBE_FRONT_OFFSET .. " STUD")
+    table.insert(lines, "LIGHTARCH BACK OFFSET: " .. LIGHT_ARCH_BACK_OFFSET .. " STUD")
+    table.insert(lines, "LIGHTARCH HEIGHT OFFSET: " .. LIGHT_ARCH_HEIGHT_OFFSET .. " STUD")
+    table.insert(lines, "CHAIR CENTER DISTANCE: " .. CHAIR_SPACING .. " STUD")
+    table.insert(lines, "CHAIR BACK OFFSET: " .. CHAIR_BACK_OFFSET .. " STUD")
+    table.insert(lines, "CHAIR HEIGHT OFFSET: " .. CHAIR_HEIGHT_OFFSET .. " STUD")
+
+    local text = table.concat(lines, "\n")
+
+    if setclipboard then
+        pcall(setclipboard, text)
+        setStatus("COPIED TO CLIPBOARD", COLORS.green)
+    else
+        print(text)
+        setStatus("COPIED TO CONSOLE", COLORS.yellow)
+    end
+
+    print(text)
+end)
+
+--====================================================
+-- REFRESH PROPS
+--====================================================
+
+refreshPropsBtn.MouseButton1Click:Connect(function()
+    refreshPropsList()
+end)
+
+--====================================================
+-- COPY ALL PROPS
+--====================================================
+
+copyPropsBtn.MouseButton1Click:Connect(function()
+    local props, folder = findAllMyProps()
+
+    if not folder then
+        setStatus("FOLDER TARGET GAK ADA", COLORS.red)
+        return
+    end
+
+    local lines = {}
+
+    table.insert(lines, "=== SCAN PROPS V4.7 ===")
+    table.insert(lines, "USER: " .. MY_TAG)
+    table.insert(lines, "FOLDER: " .. folder.Name)
+    table.insert(lines, "PATH: " .. getPropPath(folder))
+    table.insert(lines, "MODE: SEMUA ID")
+    table.insert(lines, "TOTAL: " .. #props .. " prop")
+    table.insert(lines, "")
+    table.insert(lines, "--- PROPS ---")
+
+    for i, p in ipairs(props) do
+        table.insert(lines, string.format("%d. %s", i, p.Name))
+        table.insert(lines, "ID: " .. getPropId(p))
+        table.insert(lines, "TYPE: " .. p.ClassName)
+
+        local pos = getPropPos(p)
+
+        table.insert(lines, string.format(
+            "POS: (%.2f, %.2f, %.2f)",
+            pos.X, pos.Y, pos.Z
+        ))
+
+        local sz = getPropSize(p)
+
+        table.insert(lines, string.format(
+            "SIZE: (%.2f, %.2f, %.2f)",
+            sz.X, sz.Y, sz.Z
+        ))
+
+        table.insert(lines, "PATH: " .. getPropPath(p))
+        table.insert(lines, "")
+    end
+
+    local text = table.concat(lines, "\n")
+
+    if setclipboard then
+        pcall(setclipboard, text)
+        setStatus("COPIED TO CLIPBOARD", COLORS.green)
+    else
+        print(text)
+        setStatus("COPIED TO CONSOLE", COLORS.yellow)
+    end
+
+    print(text)
+end)
+
+--====================================================
+-- DRAG
+--====================================================
+
+local function makeDraggable(obj, handle)
+    local dragging = false
+    local dragStart
+    local startPos
+
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+
+            dragging = true
+            dragStart = input.Position
+            startPos = obj.Position
+        end
+    end)
+
+    handle.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1
+            or input.UserInputType == Enum.UserInputType.Touch then
+
+            dragging = false
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging
+            and (
+                input.UserInputType == Enum.UserInputType.MouseMovement
+                or input.UserInputType == Enum.UserInputType.Touch
+            ) then
+
+            local delta = input.Position - dragStart
+
+            obj.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
+end
+
+--====================================================
+-- MINIMIZE / RESTORE
+--====================================================
+
+local restoreBtn = makeButton(
+    gui,
+    "RestoreBtn",
+    "WC",
+    COLORS.cyan
+)
+
+restoreBtn.Size = UDim2.fromOffset(50, 50)
+restoreBtn.Position = UDim2.fromOffset(15, 200)
+restoreBtn.TextSize = 14
+restoreBtn.Visible = false
+restoreBtn.Active = true
+
+round(restoreBtn, 25)
+
+makeDraggable(main, header)
+makeDraggable(restoreBtn, restoreBtn)
+
+minimizeBtn.MouseButton1Click:Connect(function()
+    main.Visible = false
+    restoreBtn.Visible = true
+end)
+
+restoreBtn.MouseButton1Click:Connect(function()
+    main.Visible = true
+    restoreBtn.Visible = false
+end)
+
+--====================================================
+-- CLOSE
+--====================================================
+
+closeBtn.MouseButton1Click:Connect(function()
+    running = false
+    followToken += 1
+
+    clearHighlights()
+    gui:Destroy()
+end)
+
+--====================================================
+-- INITIAL OUTPUT
+--====================================================
+
+addLine("WEDDING CEREMONY V4.7", COLORS.accent, 16)
+addLine("OWNER: " .. MY_TAG, COLORS.green, 13)
+addLine("WALL: 4 PROPS", COLORS.yellow, 12)
+addLine("TUBELAMP: 2 PROPS", COLORS.cyan, 12)
+addLine("LIGHTARCH: 1 PROP", COLORS.purple, 12)
+addLine("ROCKING CHAIR: 2 PROPS", COLORS.yellow, 12)
+
+addLine("", nil, 5)
+addLine("WALL CONFIGURATION", COLORS.accent, 12)
+addLine("• KANAN", COLORS.text, 11)
+addLine("• KIRI", COLORS.text, 11)
+addLine("• BAWAH", COLORS.text, 11)
+addLine("• BELAKANG", COLORS.text, 11)
+
+addLine("", nil, 5)
+addLine("TUBELAMP CONFIGURATION", COLORS.cyan, 12)
+addLine("• LEFT + RIGHT", COLORS.text, 11)
+addLine("• FRONT OF BOTTOM WALL", COLORS.text, 11)
+addLine("• INSET: " .. TUBE_INSET .. " STUD", COLORS.text, 11)
+
+addLine("", nil, 5)
+addLine("LIGHTARCH CONFIGURATION", COLORS.purple, 12)
+addLine("• BACK CENTER", COLORS.text, 11)
+addLine("• UPRIGHT / FACING FRONT", COLORS.text, 11)
+addLine("• REFERENCE: BOTTOM WALL", COLORS.text, 11)
+addLine("• BACK OFFSET: " .. LIGHT_ARCH_BACK_OFFSET .. " STUD", COLORS.text, 11)
+
+addLine("", nil, 5)
+addLine("ROCKING CHAIR CONFIGURATION", COLORS.yellow, 12)
+addLine("• LEFT + RIGHT OF CENTER", COLORS.text, 11)
+addLine("• CENTER DISTANCE: " .. CHAIR_SPACING .. " STUD", COLORS.text, 11)
+addLine("• BEHIND LIGHTARCH", COLORS.text, 11)
+addLine("• BACK OFFSET: " .. CHAIR_BACK_OFFSET .. " STUD", COLORS.text, 11)
+addLine("• FOLLOW: BOTTOM WALL", COLORS.green, 11)
+
+addLine("", nil, 5)
+addLine("TARGET PATH", COLORS.subtext, 12)
+addLine(table.concat(SCAN_FOLDER_PATH, "/"), COLORS.cyan, 12)
+
+addLine("", nil, 5)
+addLine("CARA PAKAI", COLORS.subtext, 12)
+addLine("1. SCAN PROPS untuk melihat semua ID", COLORS.text, 11)
+addLine("2. Kembali ke WEDDING", COLORS.text, 11)
+addLine("3. Klik salah satu Wall milikmu", COLORS.text, 11)
+addLine("4. SCAN 4+2+1+2", COLORS.text, 11)
+addLine("5. FOLLOW untuk mengikuti karakter", COLORS.text, 11)
+addLine("6. STOP untuk berhenti", COLORS.text, 11)
+
+print("[WEDDING CEREMONY V4.7] LOADED")
+print("[WEDDING CEREMONY V4.7] USER:", MY_TAG)
+print("[WEDDING CEREMONY V4.7] TARGET:", table.concat(SCAN_FOLDER_PATH, "/"))
+print("[WEDDING CEREMONY V4.7] WALL FILTER: Wall")
+print("[WEDDING CEREMONY V4.7] TUBE FILTER:", TUBE_ID)
+print("[WEDDING CEREMONY V4.7] LIGHTARCH FILTER:", LIGHT_ARCH_ID)
+print("[WEDDING CEREMONY V4.7] CHAIR FILTER:", CHAIR_ID)
+print("[WEDDING CEREMONY V4.7] CHAIR SPACING:", CHAIR_SPACING)
+print("[WEDDING CEREMONY V4.7] REMOTE:", PROP_REMOTE and "FOUND" or "MISSING")
