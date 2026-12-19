@@ -122,35 +122,46 @@ local function getPropOwner(target)
     return nil
 end
 
--- ✅ Fungsi untuk fire RemoteEvent ke server
-local function fireToServer(ownerId, propObject, propPosition)
-    -- Cari folder user di Workspace
+-- ✅ FIRE LANGSUNG KE SERVER (path yang terbukti berhasil)
+local function fireToServer(ownerId, propObject)
+    -- 1. Ambil RemoteEvent: workspace.<ownerId>.PropMaker.Tool_PropMake
     local userFolder = workspace:FindFirstChild(ownerId)
     if not userFolder then
-        return false, "Folder user '" .. ownerId .. "' tidak ditemukan di Workspace"
+        return false, "Folder user '" .. ownerId .. "' tidak ada di workspace"
     end
 
-    -- Cari PropMaker
     local propMaker = userFolder:FindFirstChild("PropMaker")
     if not propMaker then
-        return false, "PropMaker tidak ditemukan di " .. ownerId
+        return false, "PropMaker tidak ada di " .. ownerId
     end
 
-    -- Cari Tool_PropMake
-    local toolPropMake = propMaker:FindFirstChild("Tool_PropMake")
-    if not toolPropMake or not toolPropMake:IsA("RemoteEvent") then
-        return false, "Tool_PropMake (RemoteEvent) tidak ditemukan di " .. ownerId .. ".PropMaker"
+    local remote = propMaker:FindFirstChild("Tool_PropMake")
+    if not remote then
+        return false, "Tool_PropMake tidak ada di " .. ownerId .. ".PropMaker"
+    end
+    if not remote:IsA("RemoteEvent") then
+        return false, "Tool_PropMake bukan RemoteEvent (Class: " .. remote.ClassName .. ")"
     end
 
-    -- Cari objek Touch di prop
+    -- 2. Ambil Touch part dari prop object
     local touchPart = propObject:FindFirstChild("Touch")
     if not touchPart then
-        return false, "Part 'Touch' tidak ditemukan di prop " .. propObject.Name
+        touchPart = propObject:FindFirstChild("Touch", true)
+    end
+    if not touchPart then
+        return false, "Part 'Touch' tidak ada di " .. propObject.Name
+    end
+    if not touchPart:IsA("BasePart") then
+        return false, "Touch bukan BasePart (Class: " .. touchPart.ClassName .. ")"
     end
 
-    -- Fire ke server
-    toolPropMake:FireServer(touchPart, propPosition)
-    return true, "Fired ke " .. ownerId .. ".PropMaker.Tool_PropMake"
+    -- 3. Ambil posisi Touch part
+    local pos = touchPart.Position
+
+    -- 4. FIRE!
+    remote:FireServer(touchPart, pos)
+
+    return true, "Fired ke " .. remote:GetFullName(), touchPart, pos
 end
 
 local mouse = player:GetMouse()
@@ -172,37 +183,30 @@ mouse.Button1Down:Connect(function()
 
     status.Text = "PropOwner ditemukan!"
 
-    -- ✅ Ambil posisi prop
-    local propPos = prop:IsA("BasePart") and prop.Position
-        or (prop:FindFirstChildWhichIsA("BasePart") and prop:FindFirstChildWhichIsA("BasePart").Position)
-    local posText = propPos and string.format("X=%.2f, Y=%.2f, Z=%.2f", propPos.X, propPos.Y, propPos.Z) or "N/A"
-
     local lines = {
         "PROP: " .. prop.Name,
         "PART: " .. target.Name,
         "OWNER OBJECT: " .. ownerObject:GetFullName(),
         "CLASS: " .. ownerObject.ClassName,
         "OWNER RAW: " .. rawValue,
-        "OWNER ID: " .. cleanedOwner,
-        "LOCATION: " .. posText
+        "OWNER ID: " .. cleanedOwner
     }
 
     for _, item in ipairs(extra) do
         table.insert(lines, "ATTRIBUTE: " .. item)
     end
 
-    -- ✅ Fire ke server
-    if propPos then
-        local ok, msg = fireToServer(cleanedOwner, prop, propPos)
-        if ok then
-            table.insert(lines, "STATUS: ✅ " .. msg)
-            status.Text = "Fired ke server!"
-        else
-            table.insert(lines, "STATUS: ❌ " .. msg)
-            status.Text = "Gagal fire ke server"
-        end
+    -- ✅ FIRE LANGSUNG KE SERVER
+    local ok, msg, touchPart, pos = fireToServer(cleanedOwner, prop)
+
+    if ok then
+        table.insert(lines, "STATUS: ✅ " .. msg)
+        table.insert(lines, "TOUCH: " .. touchPart:GetFullName())
+        table.insert(lines, "POS: " .. string.format("%.2f, %.2f, %.2f", pos.X, pos.Y, pos.Z))
+        status.Text = "🔥 Fired ke server!"
     else
-        table.insert(lines, "STATUS: ❌ Posisi prop tidak diketahui")
+        table.insert(lines, "STATUS: ❌ " .. msg)
+        status.Text = "Gagal fire ke server"
     end
 
     output.Text = table.concat(lines, "\n")
@@ -297,3 +301,5 @@ UIS.InputEnded:Connect(function(input)
         dragging = false
     end
 end)
+
+print("✅ PropOwnerDetector loaded - klik prop untuk auto-fire!")
