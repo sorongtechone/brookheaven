@@ -1,4 +1,7 @@
 
+
+
+
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
@@ -7,7 +10,6 @@ local TweenService = game:GetService("TweenService")
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TeleportService = game:GetService("TeleportService")
-local RunService = game:GetService("RunService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -35,12 +37,14 @@ local LastMessageTime = 0
 local MESSAGE_COOLDOWN = 1.5
 local MAX_RENDERED_IDS = 2000
 
+-- Vercel API config
 local VERCEL_API = "https://sorongtechone-logger.vercel.app/api"
 local SERVER_COOLDOWN = 30
 local SERVER_TIMEOUT_SECONDS = 10 * 60
 
 local MAIN_SIZE = UDim2.new(0, 460, 0, 320)
 
+-- Developer info
 local DEV_USERNAME = "soq_lnx"
 local DEV_USERID = 11842683015
 
@@ -48,10 +52,9 @@ local DEV_USERID = 11842683015
 -- ESP STATE
 -- ============================================
 local ESP_ACTIVE = true
-local ESP_TAGS = {}          -- [player] = BillboardGui
-local ESP_CONNECTIONS = {}   -- semua connection untuk cleanup
-local HOOKED_PLAYERS = {}    -- [player] = true, cegah duplicate hook
-local ESP_HEARTBEAT_CONN = nil
+local ESP_TAGS = {}         -- [player] = BillboardGui
+local ESP_CONNECTIONS = {}
+local hookedPlayers = {}    -- [player] = true (prevent duplicate hooks)
 
 -- ============================================
 -- RGB + RP NAME STATE
@@ -120,10 +123,12 @@ local Registry = {}
 
 local function refreshPlayerRegistry()
     Registry = {}
+
     table.insert(Registry, {
         Name = LocalPlayer.DisplayName or LocalPlayer.Name,
         Id = LocalPlayer.UserId
     })
+
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer then
             table.insert(Registry, {
@@ -200,67 +205,23 @@ local function isImageText(s)
 end
 
 -- ============================================
--- ESP CORE — REALTIME, RESPAWN-SAFE, DEDUP-SAFE
+-- ESP CORE LOGIC (UNLIMITED DISTANCE) — REALTIME
 -- ============================================
 local function buildEspText(plr)
-    local dn = plr.DisplayName or plr.Name
-    local un = plr.Name
-    return dn .. " @" .. un
+    -- Always show DisplayName @Username
+    return (plr.DisplayName or plr.Name) .. " @" .. plr.Name
 end
 
--- Cek apakah plr still valid & punya Head
-local function getValidHead(plr)
-    if not plr or not plr.Parent then return nil end
-    local char = plr.Character
-    if not char or not char.Parent then return nil end
-    local head = char:FindFirstChild("Head")
-    if not head then return nil end
-    return head
-end
-
--- Hapus tag lama (aman kalau tidak ada)
-local function destroyTagOnHead(head)
-    if not head then return end
-    local old = head:FindFirstChild("RiserEspTag")
-    if old then
-        pcall(function() old:Destroy() end)
-    end
-end
-
--- Hapus tag & registry entry untuk plr
-local function removeEspTag(plr)
-    local bb = ESP_TAGS[plr]
-    if bb then
-        pcall(function()
-            if bb.Parent then bb:Destroy() end
-        end)
-        ESP_TAGS[plr] = nil
-    end
-    if plr then
-        local head = getValidHead(plr)
-        if head then
-            destroyTagOnHead(head)
-        end
-    end
-end
-
--- Buat/refresh tag (idempotent — selalu destroy lama dulu)
 local function createEspTag(plr)
     if not ESP_ACTIVE then return end
-    if not plr or plr == LocalPlayer then return end
-    if not plr.Parent then return end
-
-    local head = getValidHead(plr)
+    if plr == LocalPlayer then return end
+    if not plr.Character then return end
+    local head = plr.Character:FindFirstChild("Head")
     if not head then return end
 
-    -- Selalu destroy tag lama di head dulu (cegah duplicate)
-    destroyTagOnHead(head)
-
-    -- Juga destroy kalau ESP_TAGS[plr] ada tapi beda parent
-    local oldBB = ESP_TAGS[plr]
-    if oldBB and oldBB.Parent and oldBB ~= head:FindFirstChild("RiserEspTag") then
-        pcall(function() oldBB:Destroy() end)
-    end
+    -- Remove old tag to avoid duplicates
+    local old = head:FindFirstChild("RiserEspTag")
+    if old then old:Destroy() end
 
     local bb = Instance.new("BillboardGui")
     bb.Name = "RiserEspTag"
@@ -268,7 +229,7 @@ local function createEspTag(plr)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.0, 0)
-    bb.MaxDistance = 0
+    bb.MaxDistance = 0  -- 0 = unlimited
     bb.Parent = head
 
     local f = Instance.new("Frame")
@@ -306,17 +267,27 @@ local function createEspTag(plr)
     ESP_TAGS[plr] = bb
 end
 
--- Refresh semua (bersihkan yang invalid, buat yang kurang)
+local function removeEspTag(plr)
+    local bb = ESP_TAGS[plr]
+    if bb and bb.Parent then bb:Destroy() end
+    ESP_TAGS[plr] = nil
+    if plr and plr.Character then
+        local head = plr.Character:FindFirstChild("Head")
+        if head then
+            local leftover = head:FindFirstChild("RiserEspTag")
+            if leftover then leftover:Destroy() end
+        end
+    end
+end
+
 local function refreshAllEsp()
-    -- Bersihkan entry invalid
+    -- Clean up tags for players that no longer exist
     for plr, bb in pairs(ESP_TAGS) do
         if not plr or not plr.Parent or not Players:FindFirstChild(plr.Name) then
             removeEspTag(plr)
-        elseif not bb or not bb.Parent then
-            ESP_TAGS[plr] = nil
         end
     end
-    -- Buat/refresh semua player valid
+    -- Create/refresh tags for all existing players
     for _, plr in ipairs(Players:GetPlayers()) do
         if plr ~= LocalPlayer then
             if ESP_ACTIVE then
@@ -328,117 +299,102 @@ local function refreshAllEsp()
     end
 end
 
--- Update text saja (kalau display name berubah) tanpa rebuild
-local function updateEspTextOnly(plr)
-    local bb = ESP_TAGS[plr]
-    if not bb or not bb.Parent then return end
-    local f = bb:FindFirstChildOfClass("Frame")
-    if not f then return end
-    local lbl = f:FindFirstChild("EspLabel")
-    if not lbl then return end
-    local newText = buildEspText(plr)
-    if lbl.Text ~= newText then
-        lbl.Text = newText
-    end
-end
-
--- Pasang hook ke 1 player (idempotent)
+-- Hook player: attach CharacterAdded + immediately create tag if character exists
 local function hookPlayer(plr)
-    if not plr or plr == LocalPlayer then return end
-    if HOOKED_PLAYERS[plr] then return end
-    HOOKED_PLAYERS[plr] = true
+    if plr == LocalPlayer then return end
+    if hookedPlayers[plr] then return end
+    hookedPlayers[plr] = true
 
-    -- Handler character (dipanggil saat char ada / respawn)
-    local function onCharacter(char)
-        if not char then return end
-        -- Coba langsung kalau Head sudah ada
-        if char:FindFirstChild("Head") then
-            if ESP_ACTIVE then createEspTag(plr) end
+    local function onChar(char)
+        -- Wait for Head to appear, then create tag
+        local head = char:WaitForChild("Head", 15)
+        if head and ESP_ACTIVE then
+            createEspTag(plr)
         end
-        -- Listen kalau Head muncul belakangan (character baru spawn)
-        local headConn
-        headConn = char.ChildAdded:Connect(function(child)
-            if child.Name == "Head" then
-                if ESP_ACTIVE then createEspTag(plr) end
-            end
-        end)
-        table.insert(ESP_CONNECTIONS, headConn)
-        -- Timeout fallback: tunggu Head maks 15 detik, lalu create
-        task.spawn(function()
-            local head = char:WaitForChild("Head", 15)
-            if head and ESP_ACTIVE then
-                createEspTag(plr)
-            end
-        end)
     end
 
-    -- Kalau character sudah ada sekarang
+    -- If character already exists, attach now
     if plr.Character then
-        task.spawn(onCharacter, plr.Character)
+        task.spawn(onChar, plr.Character)
     end
 
-    -- Listen respawn berikutnya
-    local charAddedConn = plr.CharacterAdded:Connect(function(char)
-        task.spawn(onCharacter, char)
-    end)
-    table.insert(ESP_CONNECTIONS, charAddedConn)
+    -- Listen for next character
+    table.insert(ESP_CONNECTIONS, plr.CharacterAdded:Connect(function(char)
+        task.spawn(onChar, char)
+    end))
+
+    -- Also watch if Head is added later (new character spawn)
+    if plr.Character then
+        local function watchHead(char)
+            if char:FindFirstChild("Head") then
+                if ESP_ACTIVE then createEspTag(plr) end
+            else
+                char.ChildAdded:Connect(function(child)
+                    if child.Name == "Head" and ESP_ACTIVE then
+                        createEspTag(plr)
+                    end
+                end)
+            end
+        end
+        watchHead(plr.Character)
+        table.insert(ESP_CONNECTIONS, plr.CharacterAdded:Connect(watchHead))
+    end
 end
 
--- Setup semua listener ESP realtime (panggil sekali)
+-- ============================================
+-- REALTIME ESP LISTENERS
+-- ============================================
 local function setupRealtimeEsp()
-    -- Hook semua player yang sudah ada
+    -- Hook all existing players
     for _, plr in ipairs(Players:GetPlayers()) do
-        if plr ~= LocalPlayer then hookPlayer(plr) end
+        hookPlayer(plr)
     end
 
-    -- Player baru join
+    -- New player joins -> hook + refresh immediately
     table.insert(ESP_CONNECTIONS, Players.PlayerAdded:Connect(function(plr)
-        if plr == LocalPlayer then return end
         hookPlayer(plr)
-        -- Coba create langsung kalau char sudah siap
         task.spawn(function()
             if plr.Character then
                 local head = plr.Character:WaitForChild("Head", 15)
-                if head and ESP_ACTIVE then createEspTag(plr) end
+                if head and ESP_ACTIVE then
+                    createEspTag(plr)
+                end
             end
         end)
     end))
 
-    -- Player keluar
+    -- Player leaves -> remove tag
     table.insert(ESP_CONNECTIONS, Players.PlayerRemoving:Connect(function(plr)
         removeEspTag(plr)
-        HOOKED_PLAYERS[plr] = nil
+        hookedPlayers[plr] = nil
     end))
 
-    -- Safety net via Heartbeat (ringan, tidak block render)
-    -- Cek tiap ~1.5 detik: hanya player yang tag-nya hilang / text berubah
-    local accum = 0
-    local INTERVAL = 1.5
-    if ESP_HEARTBEAT_CONN then
-        pcall(function() ESP_HEARTBEAT_CONN:Disconnect() end)
-    end
-    ESP_HEARTBEAT_CONN = RunService.Heartbeat:Connect(function(dt)
-        accum = accum + dt
-        if accum < INTERVAL then return end
-        accum = 0
-        if not ESP_ACTIVE then return end
-        if not ScreenGui or not ScreenGui.Parent then return end
-        for _, plr in ipairs(Players:GetPlayers()) do
-            if plr ~= LocalPlayer then
-                local head = getValidHead(plr)
-                if head then
-                    local existing = head:FindFirstChild("RiserEspTag")
-                    if not existing then
-                        createEspTag(plr)
-                    else
-                        -- Update text kalau DisplayName/Name berubah
-                        updateEspTextOnly(plr)
-                    end
-                else
-                    -- Character belum ada / Head belum ada — biarkan hook handle
-                    -- Tapi bersihkan entry lama kalau ada
-                    if ESP_TAGS[plr] and (not ESP_TAGS[plr].Parent) then
-                        ESP_TAGS[plr] = nil
+    -- Periodic safety net: refresh all tags every 2 seconds
+    task.spawn(function()
+        while ScreenGui and ScreenGui.Parent do
+            task.wait(2)
+            if ESP_ACTIVE then
+                for _, plr in ipairs(Players:GetPlayers()) do
+                    if plr ~= LocalPlayer and plr.Character then
+                        local head = plr.Character:FindFirstChild("Head")
+                        if head then
+                            local existing = head:FindFirstChild("RiserEspTag")
+                            if not existing then
+                                createEspTag(plr)
+                            else
+                                -- Update text if display name / username changed
+                                local f = existing:FindFirstChildOfClass("Frame")
+                                if f then
+                                    local lbl = f:FindFirstChild("EspLabel")
+                                    if lbl then
+                                        local newText = buildEspText(plr)
+                                        if lbl.Text ~= newText then
+                                            lbl.Text = newText
+                                        end
+                                    end
+                                end
+                            end
+                        end
                     end
                 end
             end
@@ -446,31 +402,16 @@ local function setupRealtimeEsp()
     end)
 end
 
--- Cleanup semua ESP (dipanggil saat GUI destroy)
-local function cleanupEsp()
-    if ESP_HEARTBEAT_CONN then
-        pcall(function() ESP_HEARTBEAT_CONN:Disconnect() end)
-        ESP_HEARTBEAT_CONN = nil
-    end
-    for _, conn in ipairs(ESP_CONNECTIONS) do
-        pcall(function() conn:Disconnect() end)
-    end
-    ESP_CONNECTIONS = {}
-    for plr, _ in pairs(ESP_TAGS) do
-        removeEspTag(plr)
-    end
-    ESP_TAGS = {}
-    HOOKED_PLAYERS = {}
-end
-
 -- ============================================
 -- OVERHEAD BUBBLE HELPERS
 -- ============================================
 local function findPlayerByDisplayName(displayName, senderUserId)
+    -- Priority 1: match UserId (most accurate)
     if senderUserId and senderUserId > 0 then
         local plr = Players:GetPlayerByUserId(senderUserId)
         if plr then return plr end
     end
+    -- Priority 2: match display name / username
     if not displayName or displayName == "" then return nil end
     for _, plr in ipairs(Players:GetPlayers()) do
         local dn = plr.DisplayName or plr.Name
@@ -483,13 +424,17 @@ local function findPlayerByDisplayName(displayName, senderUserId)
 end
 
 local function createOverheadBubble(displayName, text, senderUserId)
+    -- Find sender player (UserId priority, fallback name)
     local targetPlr = findPlayerByDisplayName(displayName, senderUserId)
     if not targetPlr then return end
-    local head = getValidHead(targetPlr)
+    if not targetPlr.Character then return end
+    local head = targetPlr.Character:FindFirstChild("Head")
     if not head then return end
 
-    local old = head:FindFirstChild("RiserOverhead")
-    if old then pcall(function() old:Destroy() end) end
+    -- Remove old bubble on that player's head
+    if head:FindFirstChild("RiserOverhead") then
+        head.RiserOverhead:Destroy()
+    end
 
     local bb = Instance.new("BillboardGui")
     bb.Name = "RiserOverhead"
@@ -497,7 +442,7 @@ local function createOverheadBubble(displayName, text, senderUserId)
     bb.Adornee = head
     bb.AlwaysOnTop = true
     bb.StudsOffset = Vector3.new(0, 2.5, 0)
-    bb.MaxDistance = 0
+    bb.MaxDistance = 0  -- unlimited
     bb.Parent = head
 
     local f = Instance.new("Frame")
@@ -539,7 +484,7 @@ local function createOverheadBubble(displayName, text, senderUserId)
     msgLbl.Parent = f
 
     task.delay(5, function()
-        if bb and bb.Parent then pcall(function() bb:Destroy() end) end
+        if bb and bb.Parent then bb:Destroy() end
     end)
 end
 
@@ -601,7 +546,7 @@ local SplashSub = Instance.new("TextLabel")
 SplashSub.Size = UDim2.new(1, -30, 0, 22)
 SplashSub.Position = UDim2.new(0, 15, 0, 78)
 SplashSub.BackgroundTransparency = 1
-SplashSub.Text = "VERSION v8.4 Update english version"
+SplashSub.Text = "VERSION v8.4 + IDENTITY SELECTOR"
 SplashSub.TextColor3 = Color3.fromRGB(255, 255, 255)
 SplashSub.Font = Enum.Font.GothamBold
 SplashSub.TextSize = 14
@@ -684,7 +629,9 @@ NotifGui.ResetOnSpawn = false
 NotifGui.IgnoreGuiInset = true
 NotifGui.DisplayOrder = 60
 
--- TOGGLE
+-- ============================================
+-- TOGGLE (eye icon)
+-- ============================================
 local VerticalToggle = Instance.new("Frame")
 VerticalToggle.Size = UDim2.new(0, 30, 0, 30)
 VerticalToggle.Position = UDim2.new(0, 10, 0.4, -27)
@@ -710,7 +657,9 @@ TopIcon.Image = "rbxassetid://6031763426"
 TopIcon.ImageColor3 = Color3.fromRGB(255, 255, 255)
 TopIcon.Parent = VerticalToggle
 
+-- ============================================
 -- MAIN FRAME
+-- ============================================
 local MainFrame = Instance.new("CanvasGroup")
 MainFrame.Size = MAIN_SIZE
 MainFrame.BackgroundColor3 = DarkBG
@@ -728,10 +677,14 @@ MainStroke.Thickness = 2
 MainStroke.Color = CurrentThemeColor
 MainStroke.Parent = MainFrame
 
--- VIEWPORT HELPERS
+-- ============================================
+-- VIEWPORT + CENTER HELPERS
+-- ============================================
 local function getViewport()
     local cam = workspace.CurrentCamera
-    if cam then return cam.ViewportSize end
+    if cam then
+        return cam.ViewportSize
+    end
     return Vector2.new(1280, 720)
 end
 
@@ -834,7 +787,9 @@ if workspace.CurrentCamera then
     end)
 end
 
+-- ============================================
 -- HEADER
+-- ============================================
 local Header = Instance.new("Frame")
 Header.Size = UDim2.new(1, 0, 0, 45)
 Header.BackgroundTransparency = 1
@@ -907,7 +862,9 @@ AboutTabBtn.TextSize = 10
 AboutTabBtn.ZIndex = 50
 AboutTabBtn.Parent = TabContainer
 
+-- ============================================
 -- CHAT TAB
+-- ============================================
 local ChatContentFrame = Instance.new("Frame", MainFrame)
 ChatContentFrame.Size = UDim2.new(1, 0, 1, -45)
 ChatContentFrame.Position = UDim2.new(0, 0, 0, 45)
@@ -1091,7 +1048,9 @@ ImageMenuBtn.Activated:Connect(function()
     end
 end)
 
+-- ============================================
 -- SERVERS TAB
+-- ============================================
 local ServersContentFrame = Instance.new("Frame", MainFrame)
 ServersContentFrame.Size = UDim2.new(1, 0, 1, -45)
 ServersContentFrame.Position = UDim2.new(0, 0, 0, 45)
@@ -1170,7 +1129,9 @@ SrvStatus.TextSize = 10
 SrvStatus.TextXAlignment = Enum.TextXAlignment.Left
 SrvStatus.Parent = ServersContentFrame
 
+-- ============================================
 -- CONFIRM JOIN DIALOG
+-- ============================================
 local ConfirmOverlay = Instance.new("Frame")
 ConfirmOverlay.Size = UDim2.new(1, 0, 1, 0)
 ConfirmOverlay.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
@@ -1406,15 +1367,19 @@ CB_AddFriend.Activated:Connect(function()
     end)
 end)
 
+-- ============================================
 -- SERVER ITEM
+-- ============================================
 local function createServerItem(server, index)
     local rawJobId = server.server
     if not rawJobId then return end
 
     local jobId = string.gsub(rawJobId, "^SecretChat_", "")
+
     local onlineCount = server.online_count or 0
     local onlineNames = server.online_names or {}
     local onlineIds = server.online_ids or {}
+
     local lastSender = server.last_sender or "?"
     local lastChat = server.last_chat or ""
     local lastTs = server.last_ts or 0
@@ -1513,7 +1478,9 @@ local function createServerItem(server, index)
     end)
 end
 
+-- ============================================
 -- LOAD SERVERS
+-- ============================================
 local isFetching = false
 local refreshCooldownActive = false
 local cooldownRemaining = 0
@@ -1538,7 +1505,9 @@ end
 
 local function startLoadingTimer()
     loadingTimer = 0
-    if loadingTimerThread then task.cancel(loadingTimerThread) end
+    if loadingTimerThread then
+        task.cancel(loadingTimerThread)
+    end
     loadingTimerThread = task.spawn(function()
         while isFetching do
             task.wait(1)
@@ -1657,7 +1626,9 @@ RefreshBtn.Activated:Connect(function()
     loadServers()
 end)
 
--- SETTINGS TAB
+-- ============================================
+-- SETTINGS TAB (with ESP)
+-- ============================================
 local SettingsContentFrame = Instance.new("Frame", MainFrame)
 SettingsContentFrame.Size = UDim2.new(1, 0, 1, -45)
 SettingsContentFrame.Position = UDim2.new(0, 0, 0, 45)
@@ -1694,7 +1665,9 @@ ChatIdentityLbl.TextSize = 11
 ChatIdentityLbl.TextXAlignment = Enum.TextXAlignment.Left
 ChatIdentityLbl.Parent = SettingsScroll
 
+-- ============================================
 -- CHAT IDENTITY SELECTOR
+-- ============================================
 local DropdownBtn = Instance.new("TextButton")
 DropdownBtn.Size = UDim2.new(1, -60, 0, 30)
 DropdownBtn.Position = UDim2.new(0, 30, 0, 64)
@@ -1744,6 +1717,7 @@ DLList.Parent = DropdownList
 local function selectChatAs(name, id)
     ChatAsName = name
     ChatAvatarId = id or LocalPlayer.UserId
+
     DropdownBtn.Text = "  " .. ChatAsName .. "  ▼"
     ChatIdentityLbl.Text = "Chat as: " .. ChatAsName
     DropdownList.Visible = false
@@ -1751,9 +1725,13 @@ end
 
 local function rebuildDropdown()
     for _, child in ipairs(DropdownList:GetChildren()) do
-        if child:IsA("TextButton") then child:Destroy() end
+        if child:IsA("TextButton") then
+            child:Destroy()
+        end
     end
+
     refreshPlayerRegistry()
+
     local selectedStillPresent = false
     for _, entry in ipairs(Registry) do
         if entry.Id == ChatAvatarId then
@@ -1761,9 +1739,11 @@ local function rebuildDropdown()
             break
         end
     end
+
     if not selectedStillPresent then
         selectChatAs(LocalPlayer.DisplayName or LocalPlayer.Name, LocalPlayer.UserId)
     end
+
     for _, entry in ipairs(Registry) do
         local Item = Instance.new("TextButton")
         Item.Size = UDim2.new(1, 0, 0, 26)
@@ -1776,13 +1756,17 @@ local function rebuildDropdown()
         Item.TextXAlignment = Enum.TextXAlignment.Left
         Item.ZIndex = 31
         Item.Parent = DropdownList
+
         Item.Activated:Connect(function()
             selectChatAs(entry.Name, entry.Id)
         end)
     end
+
     task.defer(function()
         if DropdownList and DropdownList.Parent then
-            DropdownList.CanvasSize = UDim2.new(0, 0, 0, DLList.AbsoluteContentSize.Y + 8)
+            DropdownList.CanvasSize = UDim2.new(
+                0, 0, 0, DLList.AbsoluteContentSize.Y + 8
+            )
         end
     end)
 end
@@ -1791,18 +1775,25 @@ rebuildDropdown()
 
 DropdownBtn.Activated:Connect(function()
     DropdownList.Visible = not DropdownList.Visible
-    if DropdownList.Visible then rebuildDropdown() end
+    if DropdownList.Visible then
+        rebuildDropdown()
+    end
 end)
 
 Players.PlayerAdded:Connect(function()
     task.wait(0.4)
-    if DropdownList and DropdownList.Parent then rebuildDropdown() end
+    if DropdownList and DropdownList.Parent then
+        rebuildDropdown()
+    end
 end)
 
 Players.PlayerRemoving:Connect(function()
     task.wait(0.3)
-    if DropdownList and DropdownList.Parent then rebuildDropdown() end
+    if DropdownList and DropdownList.Parent then
+        rebuildDropdown()
+    end
 end)
+
 
 -- RGB Toggle
 local RGBToggleBtn = Instance.new("TextButton")
@@ -1839,7 +1830,9 @@ RGBToggleBtn.Activated:Connect(function()
     end
 end)
 
--- ESP SECTION
+-- ============================================
+-- ESP SECTION (inside Settings)
+-- ============================================
 local ESPDivider = Instance.new("Frame")
 ESPDivider.Size = UDim2.new(1, -60, 0, 1)
 ESPDivider.Position = UDim2.new(0, 30, 0, 248)
@@ -1858,6 +1851,7 @@ ESPTitle.TextSize = 11
 ESPTitle.TextXAlignment = Enum.TextXAlignment.Left
 ESPTitle.Parent = SettingsScroll
 
+-- Toggle ESP (with username always shown)
 local ESPToggleBtn = Instance.new("TextButton")
 ESPToggleBtn.Size = UDim2.new(1, -60, 0, 32)
 ESPToggleBtn.Position = UDim2.new(0, 30, 0, 287)
@@ -1886,6 +1880,7 @@ ESPToggleBtn.Activated:Connect(function()
     refreshAllEsp()
 end)
 
+-- Player counter
 local CountLabel = Instance.new("TextLabel")
 CountLabel.Name = "EspCountLabel"
 CountLabel.Size = UDim2.new(1, -60, 0, 16)
@@ -1910,7 +1905,9 @@ task.spawn(function()
     end
 end)
 
+-- ============================================
 -- ABOUT TAB
+-- ============================================
 local AboutContentFrame = Instance.new("Frame", MainFrame)
 AboutContentFrame.Size = UDim2.new(1, 0, 1, -45)
 AboutContentFrame.Position = UDim2.new(0, 0, 0, 45)
@@ -2105,7 +2102,9 @@ task.delay(0.2, function()
     AboutScroll.CanvasSize = UDim2.new(0, 0, 0, 450)
 end)
 
+-- ============================================
 -- NOTIF POPUP
+-- ============================================
 local sendNotification = function(senderName, text, avatarId)
     if NotifGui:FindFirstChild("CurrentNotif") then
         NotifGui.CurrentNotif:Destroy()
@@ -2192,7 +2191,9 @@ local sendNotification = function(senderName, text, avatarId)
     end)
 end
 
+-- ============================================
 -- AUTO-SCROLL
+-- ============================================
 local function updateChatScroll(forceScroll)
     local contentY = UIListLayout.AbsoluteContentSize.Y
     ChatDisplay.CanvasSize = UDim2.new(0, 0, 0, contentY + 45)
@@ -2215,7 +2216,9 @@ UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
     updateChatScroll(false)
 end)
 
+-- ============================================
 -- MESSAGE UI
+-- ============================================
 local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
     sender = (sender and sender ~= "") and sender or "User"
     text = text or ""
@@ -2364,11 +2367,14 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
             end
         end)
 
+        -- REPLY HANDLER (v8.2): no CaptureFocus, no CursorPosition
         ReplyInline.Activated:Connect(function()
             local replyText = isImageText(text) and "[Sticker]" or stripTags(text)
             local preview10 = string.sub(replyText, 1, 10)
+
             ActionRow.Visible = false
             ActionRow.Size = UDim2.new(1, 0, 0, 0)
+
             TextBox.Text = "(" .. sender .. ":" .. preview10 .. ")reply:"
         end)
 
@@ -2388,7 +2394,9 @@ local function addMessageToUI(sender, text, avatarId, isSystem, showNotif)
     task.defer(function() updateChatScroll(true) end)
 end
 
+-- ============================================
 -- SEND MESSAGE
+-- ============================================
 sendMessage = function(message, isSystemMsg)
     if not message or message == "" or string.gsub(message, " ", "") == "" then return end
 
@@ -2445,7 +2453,9 @@ sendMessage = function(message, isSystemMsg)
     end)
 end
 
+-- ============================================
 -- TAB SWITCHING
+-- ============================================
 local function SwitchTab(tab)
     local muted = Color3.fromRGB(150, 150, 160)
     ChatTabBtn.TextColor3 = (tab == "Chat") and CurrentThemeColor or muted
@@ -2468,7 +2478,9 @@ TextBox.FocusLost:Connect(function(enterPressed)
     if enterPressed then sendMessage(TextBox.Text) end
 end)
 
+-- ============================================
 -- START + POLLING
+-- ============================================
 local function startChatSystem()
     SplashGui:Destroy()
     ScreenGui.Enabled = true
@@ -2506,7 +2518,6 @@ local function startChatSystem()
     -- Init ESP realtime
     setupRealtimeEsp()
 
-    -- Polling Firebase untuk chat
     task.spawn(function()
         while task.wait(1.5) do
             if not ScreenGui or not ScreenGui.Parent then break end
@@ -2537,10 +2548,17 @@ local function startChatSystem()
     end)
 end
 
+-- ============================================
 -- CLEANUP ESP ON DESTROY
+-- ============================================
 ScreenGui.AncestryChanged:Connect(function(_, parent)
     if not parent then
-        cleanupEsp()
+        for _, conn in ipairs(ESP_CONNECTIONS) do
+            pcall(function() conn:Disconnect() end)
+        end
+        for _, plr in ipairs(Players:GetPlayers()) do
+            removeEspTag(plr)
+        end
     end
 end)
 
