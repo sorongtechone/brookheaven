@@ -1,12 +1,12 @@
 --====================================================
--- XLORD HUB V24 | BROOKHAVEN RP sekali
--- V24 CLEAN + SC:
---   * HAPUS fitur TARIK (PullTarget)
---   * HAPUS fitur XYZ HUD (coordHUD + tombol XYZ)
---   * HAPUS fitur ANTI SIT (antiSit + tombol AS) -> diganti SC
---   * Bersihkan ScreenGui XLORD lama saat load
---   * Panel MUSIK DIHAPUS (sesuai permintaan)
---   * TAMBAH FITUR SC (Seat Control + Anti Fling + Impact Protection)
+-- XLORD HUB V32 | BROOKHAVEN RP
+-- V32 CHANGES:
+--   * FIX: Anti ghost movement — stop invoke saat target diam
+--   * FIX: 1 in-flight max — cegah queue menumpuk di server
+--   * FIX: MOVEMENT_THRESHOLD — deteksi target berhenti
+--   * FIX: Stop eksplisit — kirim posisi final sekali saat diam
+--   * REALTIME: PivotTo lokal 60Hz + InvokeServer 30Hz
+--   * SEMUA fitur V31 dipertahankan
 --====================================================
 
 local Players = game:GetService("Players")
@@ -16,8 +16,9 @@ local UserInputService = game:GetService("UserInputService")
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui")
+local RS = ReplicatedStorage
 
--- Bersihkan SEMUA sisa GUI XLORD (bukan hanya satu nama)
+-- Bersihkan SEMUA sisa GUI XLORD
 for _, child in ipairs(playerGui:GetChildren()) do
     if child:IsA("ScreenGui") and (child.Name:find("XLORD") or child.Name:find("Xlord")) then
         child:Destroy()
@@ -92,7 +93,7 @@ round(main, 12)
 local header = Instance.new("TextLabel")
 header.Name = "DragHeader"
 header.BackgroundTransparency = 1
-header.Text = "XLORD | V24"
+header.Text = "XLORD | V32"
 header.TextXAlignment = Enum.TextXAlignment.Left
 header.TextColor3 = Color3.new(1, 1, 1)
 header.TextSize = 15
@@ -172,7 +173,7 @@ targetLabel.TextXAlignment = Enum.TextXAlignment.Left
 targetLabel.Parent = main
 
 --====================================================
--- FOOTER COMPACT (2 KOLOM)
+-- FOOTER COMPACT
 --====================================================
 local teleport = button(main, "Teleport", "TELEPORT", COLORS.green)
 local fling = button(main, "SofaFling", "AUTO SOFA : START", COLORS.orange)
@@ -183,7 +184,7 @@ local scButton = button(main, "SC", "SC: OFF", COLORS.cyan)
 local status = Instance.new("TextLabel")
 status.Name = "Status"
 status.BackgroundTransparency = 1
-status.Text = "XLORD V24 siap digunakan"
+status.Text = "XLORD V32 siap digunakan"
 status.TextColor3 = Color3.fromRGB(190, 194, 207)
 status.TextSize = 12
 status.Font = Enum.Font.Gotham
@@ -196,7 +197,6 @@ end
 
 --====================================================
 -- FITUR SC (Seat Control + Anti Fling + Impact Protection)
--- Diadaptasi dari ProtectionGUI
 --====================================================
 local scEnabled = false
 local antiSit = false
@@ -207,10 +207,8 @@ local scCharacterConnections = {}
 local SC_MAX_VELOCITY = 30
 local SC_MAX_ANGULAR = 30
 local SC_MAX_IMPACT = 35
-local SC_IMPACT_COOLDOWN = 0.15
 
 local scLastVelocity = Vector3.zero
-local scLastImpact = 0
 
 local function scDisconnectAll(list)
     for _, connection in pairs(list) do
@@ -239,9 +237,7 @@ local function scSetupCharacter(char)
     local humanoid = char:WaitForChild("Humanoid", 10)
     local root = char:WaitForChild("HumanoidRootPart", 10)
 
-    if not humanoid or not root then
-        return
-    end
+    if not humanoid or not root then return end
 
     if antiSit then
         humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
@@ -253,12 +249,8 @@ local function scSetupCharacter(char)
         if part:IsA("BasePart") then
             table.insert(scCharacterConnections,
                 part.Touched:Connect(function(hit)
-                    if not antiFling or not hit:IsA("BasePart") then
-                        return
-                    end
-                    if hit:IsDescendantOf(char) then
-                        return
-                    end
+                    if not antiFling or not hit:IsA("BasePart") then return end
+                    if hit:IsDescendantOf(char) then return end
                     local velocity = root.AssemblyLinearVelocity
                     local angular = root.AssemblyAngularVelocity
                     if velocity.Magnitude > SC_MAX_IMPACT
@@ -273,7 +265,6 @@ local function scSetupCharacter(char)
 end
 
 local scHeartbeatConn = nil
-local scCharacterAddedConn = nil
 
 local function scEnable()
     if scEnabled then return end
@@ -282,28 +273,21 @@ local function scEnable()
     antiFling = true
     scLastVelocity = Vector3.zero
 
-    -- Setup character sekarang
     if localPlayer.Character then
         task.spawn(scSetupCharacter, localPlayer.Character)
     end
 
-    -- Watch respawn
-    scCharacterAddedConn = localPlayer.CharacterAdded:Connect(function(char)
+    table.insert(scConnections, localPlayer.CharacterAdded:Connect(function(char)
         task.wait(0.5)
-        if scEnabled then
-            scSetupCharacter(char)
-        end
-    end)
-    table.insert(scConnections, scCharacterAddedConn)
+        if scEnabled then scSetupCharacter(char) end
+    end))
 
-    -- Protection loop
     scHeartbeatConn = RunService.Heartbeat:Connect(function()
         if not scEnabled then return end
         local humanoid = scGetHumanoid()
         local root = scGetRoot()
         if not humanoid or not root then return end
 
-        -- Anti Sit
         if antiSit then
             humanoid:SetStateEnabled(Enum.HumanoidStateType.Seated, false)
             if humanoid:GetState() == Enum.HumanoidStateType.Seated then
@@ -311,7 +295,6 @@ local function scEnable()
             end
         end
 
-        -- Anti Fling
         if antiFling then
             local velocity = root.AssemblyLinearVelocity
             local angular = root.AssemblyAngularVelocity
@@ -366,7 +349,7 @@ end
 listen(scButton.MouseButton1Click:Connect(scToggle))
 
 --====================================================
--- RESIZE
+-- RESIZE + LAYOUT
 --====================================================
 local width, height = 320, 490
 local MIN_WIDTH, MIN_HEIGHT = 320, 400
@@ -416,9 +399,6 @@ local function ensureOnScreen(object)
     end
 end
 
---====================================================
--- APPLY SIZE
---====================================================
 local function applySize(newWidth, newHeight)
     local view = viewportSize()
     local maximumWidth = math.min(MAX_WIDTH, math.max(180, view.X - 16))
@@ -429,7 +409,7 @@ local function applySize(newWidth, newHeight)
 
     header.Position = UDim2.fromOffset(12, 0)
     header.Size = UDim2.fromOffset(math.max(65, width - 340), 42)
-    header.Text = width < 320 and "XLORD" or "XLORD | V24"
+    header.Text = width < 320 and "XLORD" or "XLORD | V32"
 
     local sizeBtn = 30
     smaller.Size = UDim2.fromOffset(sizeBtn, sizeBtn)
@@ -509,19 +489,32 @@ listen(workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera))
 watchCamera()
 
 --====================================================
--- TELEPORT & AUTO SOFA (asli)
+-- TELEPORT + AUTO SOFA + TRAMPOLINE + LIHAT
 --====================================================
 local selectedPlayer
 local propTarget = nil
 
-local trampolinePreview = nil
+local function teleportToSelected()
+    if not selectedPlayer or selectedPlayer.Parent ~= Players then setStatus("Pilih target terlebih dahulu") return end
+    if flingRunning then stopFling(true) end
+    local character = localPlayer.Character
+    local theirs = selectedPlayer.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+    local theirRoot = theirs and theirs:FindFirstChild("HumanoidRootPart")
+    if not root or not theirRoot then setStatus("Karakter target belum siap") return end
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    if humanoid then humanoid.Sit = false end
+    character:PivotTo(theirRoot.CFrame * CFrame.new(0, -2, 1))
+    setStatus("Teleport ke @" .. selectedPlayer.Name)
+end
+
+-- Trampoline
 local trampolineBusy = false
 
 local function isGenuineTrampoline(obj)
     if not obj or not obj:IsA("Tool") then return false end
     local n = obj.Name:lower():gsub("[%s_%-]", "")
-    return n:find("trampoline", 1, true) ~= nil
-        or n:find("trampolin", 1, true) ~= nil
+    return n:find("trampoline", 1, true) ~= nil or n:find("trampolin", 1, true) ~= nil
 end
 
 local function findTrampoline(char, backpack)
@@ -544,19 +537,15 @@ local function fetchTrampoline(char, backpack)
         return nil, "Remote pengambilan item tidak tersedia"
     end
     setStatus("Mengambil trampoline merah asli...")
-    local ok, err = pcall(function()
-        pickup:InvokeServer("PickingTools", "Trampoline")
-    end)
-    if not ok then
-        return nil, "Pickup ditolak: " .. tostring(err)
-    end
+    local ok = pcall(function() pickup:InvokeServer("PickingTools", "Trampoline") end)
+    if not ok then return nil, "Pickup ditolak" end
     for _ = 1, 25 do
         if not gui.Parent or localPlayer.Character ~= char then break end
         tool = findTrampoline(char, backpack)
         if tool then return tool end
         task.wait(0.1)
     end
-    return nil, "Item trampoline asli belum masuk Backpack"
+    return nil, "Item trampoline belum masuk Backpack"
 end
 
 local function useGenuineTrampolineNearTarget()
@@ -587,9 +576,9 @@ local function useGenuineTrampolineNearTarget()
             hum.Sit = false
             hum:EquipTool(tool)
             task.wait(0.1)
-            if tool.Parent ~= char then error("Trampoline gagal dipasang ke tangan") end
+            if tool.Parent ~= char then error("Trampoline gagal dipasang") end
             local fresh = target.Character and target.Character:FindFirstChild("HumanoidRootPart")
-            if not fresh then error("Target sudah berpindah/hilang") end
+            if not fresh then error("Target sudah berpindah") end
             local facing = fresh.CFrame.LookVector
             local nearPos = fresh.Position - facing * 3.0
             local placeFrom = Vector3.new(nearPos.X, fresh.Position.Y, nearPos.Z)
@@ -612,17 +601,15 @@ local function useGenuineTrampolineNearTarget()
         activatedConn:Disconnect()
         if not gui.Parent then trampolineBusy = false return end
         if not ok then setStatus("Trampoline gagal: " .. tostring(err):sub(1, 80))
-        elseif activated then setStatus("Item asli diaktifkan dekat @" .. target.Name .. "; cek hasil server")
-        else setStatus("Item dipegang, tetapi aktivasi tidak terdeteksi") end
+        elseif activated then setStatus("Item asli diaktifkan dekat @" .. target.Name)
+        else setStatus("Item dipegang, aktivasi tidak terdeteksi") end
         trampolineBusy = false
     end)
 end
 
 listen(trampolineButton.MouseButton1Click:Connect(useGenuineTrampolineNearTarget))
 
---====================================================
--- LIHAT PLAYER
---====================================================
+-- Lihat player
 local lookEnabled = false
 local lookToken = 0
 local lookConnection = nil
@@ -653,8 +640,7 @@ local function startLook()
     lookButton.Text = "LIHAT: ON"
     lookButton.BackgroundColor3 = COLORS.green
     setStatus("Melihat @" .. target.Name)
-    local camera = workspace.CurrentCamera
-    camera.CameraSubject = tHum
+    workspace.CurrentCamera.CameraSubject = tHum
     lookConnection = RunService.Heartbeat:Connect(function()
         if lookToken ~= myToken or not lookEnabled then return end
         if gui.Parent == nil then stopLook(nil) return end
@@ -677,7 +663,7 @@ listen(localPlayer.CharacterAdded:Connect(function()
 end))
 
 --====================================================
--- AUTO SOFA "HYPER SPIN"
+-- AUTO SOFA HYPER SPIN
 --====================================================
 local flingRunning = false
 local flingToken = 0
@@ -752,21 +738,6 @@ local function getCouch()
     return tool
 end
 
-local function teleportToSelected()
-    if not selectedPlayer or selectedPlayer.Parent ~= Players then setStatus("Pilih target terlebih dahulu") return end
-    if flingRunning then stopFling(true) end
-    local character = localPlayer.Character
-    local theirs = selectedPlayer.Character
-    local root = character and character:FindFirstChild("HumanoidRootPart")
-    local theirRoot = theirs and theirs:FindFirstChild("HumanoidRootPart")
-    if not root or not theirRoot then setStatus("Karakter target belum siap") return end
-    local humanoid = character:FindFirstChildOfClass("Humanoid")
-    if humanoid then humanoid.Sit = false end
-    character:PivotTo(theirRoot.CFrame * CFrame.new(0, -2, 1))
-    setStatus("Teleport ke @" .. selectedPlayer.Name)
-end
-
-local MAX_AUTO_WAIT = 8.0
 local AUTO_DESTINATION = Vector3.new(-77817, 28186, 9001)
 local AUTO_SIDE_SPEED = 155
 local AUTO_DOWN_SPEED = 140
@@ -777,12 +748,10 @@ local function getTargetSeat(target)
     local hum = character and character:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then return nil, "Target belum siap" end
     local seat = hum.SeatPart
-    if not seat or not (seat:IsA("Seat") or seat:IsA("VehicleSeat")) then return nil, "Target belum duduk di sofa" end
-    if not seat:IsDescendantOf(workspace) or seat.Occupant ~= hum then return nil, "Seat target tidak valid" end
-    if seat.Anchored then return nil, "Seat target Anchored" end
-    if (seat.Position - AUTO_DESTINATION).Magnitude < 50 then
-        return nil, "Seat sudah dikirim ke void"
-    end
+    if not seat or not (seat:IsA("Seat") or seat:IsA("VehicleSeat")) then return nil, "Target belum duduk" end
+    if not seat:IsDescendantOf(workspace) or seat.Occupant ~= hum then return nil, "Seat tidak valid" end
+    if seat.Anchored then return nil, "Seat Anchored" end
+    if (seat.Position - AUTO_DESTINATION).Magnitude < 50 then return nil, "Seat sudah di void" end
     return seat
 end
 
@@ -801,44 +770,32 @@ local function autoMoveSeatAndThrow(target, seat)
     if horizontal.Magnitude < 0.01 then horizontal = Vector3.new(1, 0, 0)
     else horizontal = horizontal.Unit end
     local velocity = horizontal * AUTO_SIDE_SPEED + Vector3.new(0, -AUTO_DOWN_SPEED, 0)
-    local okMove, errMove = pcall(function() seat:PivotTo(destination) end)
-    if not okMove then return false, "Teleport sofa gagal: " .. tostring(errMove):sub(1, 48) end
-    local okThrow, errThrow = pcall(function()
+    local okMove = pcall(function() seat:PivotTo(destination) end)
+    if not okMove then return false, "Teleport sofa gagal" end
+    pcall(function()
         seat.AssemblyLinearVelocity = velocity
         seat.AssemblyAngularVelocity = Vector3.new(0, AUTO_SPIN_SPEED, 0)
         seat:ApplyImpulse(velocity * seat.AssemblyMass)
     end)
-    if not okThrow then warn("[XLORD V24] Impulse gagal:", tostring(errThrow)) end
-    return true, string.format("Target TP ke X=%.2f Y=%.2f Z=%.2f (awal Y=%.0f); throw=%s",
-        AUTO_DESTINATION.X, AUTO_DESTINATION.Y, AUTO_DESTINATION.Z,
-        beforeY, okThrow and "dicoba" or "gagal")
+    return true, string.format("Target TP ke X=%.2f Y=%.2f Z=%.2f (awal Y=%.0f)",
+        AUTO_DESTINATION.X, AUTO_DESTINATION.Y, AUTO_DESTINATION.Z, beforeY)
 end
 
 local function tryRestoreOwnHP(character)
     if not character or localPlayer.Character ~= character then return end
     local hum = character:FindFirstChildOfClass("Humanoid")
     if not hum or hum.Health <= 0 then
-        setStatus("Karakter mati: HP tidak bisa dipulihkan dari client. Tunggu respawn.")
+        setStatus("Karakter mati: tunggu respawn")
         return
     end
     local priorHP = hum.Health
     local maxHP = hum.MaxHealth
     if priorHP >= maxHP then
-        setStatus("AUTO selesai | HP sudah penuh: " .. math.floor(priorHP))
+        setStatus("AUTO selesai | HP penuh: " .. math.floor(priorHP))
         return
     end
-    local ok = pcall(function() hum.Health = maxHP end)
-    if not ok then setStatus("AUTO selesai | Client tidak bisa mengubah HP") return end
-    setStatus(string.format("AUTO selesai | Tes HP lokal %.0f -> %.0f (cek server)", priorHP, hum.Health))
-    task.delay(1, function()
-        if not gui.Parent or localPlayer.Character ~= character then return end
-        local latest = character:FindFirstChildOfClass("Humanoid")
-        if not latest then return end
-        local suffix = latest.Health < maxHP - 0.5
-            and "HP berubah lagi: server/game membatasi heal"
-            or "HP terlihat penuh di client, belum tentu server"
-        setStatus(string.format("%s | HP %.0f/%.0f", suffix, latest.Health, latest.MaxHealth))
-    end)
+    pcall(function() hum.Health = maxHP end)
+    setStatus(string.format("AUTO selesai | HP %.0f -> %.0f (cek server)", priorHP, hum.Health))
 end
 
 local lastSafeRespawnPivot = nil
@@ -853,7 +810,7 @@ local function watchCharacterDeath(character)
         listen(hum.Died:Connect(function()
             if lastSafeRespawnPivot and os.clock() - lastAutoTimestamp < 14 then
                 pendingRespawnPivot = lastSafeRespawnPivot
-                setStatus("HP = 0. Tunggu respawn normal, coba kembali ke posisi awal...")
+                setStatus("HP = 0. Tunggu respawn, coba kembali...")
             end
         end))
     end)
@@ -892,7 +849,7 @@ local function runHyperSpin(myChar, myRoot, myHum, target, targetChar, isCurrent
     spinForce = spin
 
     local startT = os.clock()
-    setStatus("HYPER SPIN: orbit 1 stud + up/down/fwd/back cepat...")
+    setStatus("HYPER SPIN: orbit target...")
 
     while isCurrent() and os.clock() - startT < SPIN_MAX_WAIT do
         local seatNow = getTargetSeat(target)
@@ -944,11 +901,11 @@ end
 local function startFling()
     if flingRunning then return end
     local target = selectedPlayer
-    if not target or target.Parent ~= Players then setStatus("Pilih pemain target terlebih dahulu") return end
+    if not target or target.Parent ~= Players then setStatus("Pilih target terlebih dahulu") return end
     local character = localPlayer.Character
     local root = character and character:FindFirstChild("HumanoidRootPart")
     local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-    if not root or not humanoid or humanoid.Health <= 0 then setStatus("Karakter kamu belum siap") return end
+    if not root or not humanoid or humanoid.Health <= 0 then setStatus("Karakter belum siap") return end
     flingRunning = true
     flingToken = flingToken + 1
     local myToken = flingToken
@@ -984,7 +941,7 @@ local function startFling()
             root.AssemblyAngularVelocity = Vector3.zero
         end)
 
-        setStatus("Target duduk! TP ke X=52.65 Y=-573 Z=279.75...")
+        setStatus("Target duduk! Teleport ke void...")
         local okMove, result = autoMoveSeatAndThrow(target, seat)
         if not isCurrent() then return end
         if not okMove then stopFling(true); setStatus(result) return end
@@ -995,7 +952,7 @@ local function startFling()
         task.wait(0.08)
         if not isCurrent() then return end
         stopFling(true)
-        setStatus("AUTO selesai: " .. result .. " | Sofa lepas, kamu kembali")
+        setStatus("AUTO selesai: " .. result)
         lastAutoTimestamp = os.clock()
         tryRestoreOwnHP(character)
     end)
@@ -1003,7 +960,7 @@ end
 
 listen(teleport.MouseButton1Click:Connect(teleportToSelected))
 listen(fling.MouseButton1Click:Connect(function()
-    if flingRunning then stopFling(true); setStatus("Auto Sofa dibatalkan, kembali ke posisi awal")
+    if flingRunning then stopFling(true); setStatus("Auto Sofa dibatalkan")
     else startFling() end
 end))
 listen(localPlayer.CharacterAdded:Connect(function(newCharacter)
@@ -1018,10 +975,8 @@ listen(localPlayer.CharacterAdded:Connect(function(newCharacter)
             if not root or not hum or not gui.Parent then return end
             task.wait(0.2)
             if localPlayer.Character ~= newCharacter or hum.Health <= 0 then return end
-            local ok = pcall(function() newCharacter:PivotTo(destination) end)
-            if ok then
-                setStatus(string.format("Respawn selesai. HP: %.0f/%.0f | Kembali dicoba", hum.Health, hum.MaxHealth))
-            end
+            pcall(function() newCharacter:PivotTo(destination) end)
+            setStatus(string.format("Respawn selesai. HP: %.0f/%.0f", hum.Health, hum.MaxHealth))
         end)
     end
 end))
@@ -1114,7 +1069,7 @@ local prompt = Instance.new("TextLabel")
 prompt.Size = UDim2.new(1, -14, 0, 77)
 prompt.Position = UDim2.fromOffset(7, 6)
 prompt.BackgroundTransparency = 1
-prompt.Text = "Yakin ingin menutup\nXLORD V24?"
+prompt.Text = "Yakin ingin menutup\nXLORD V32?"
 prompt.TextColor3 = Color3.new(1, 1, 1)
 prompt.Font = Enum.Font.GothamBold
 prompt.TextSize = 15
@@ -1195,15 +1150,11 @@ listen(floating.MouseButton1Click:Connect(function()
 end))
 
 --====================================================
--- PANEL PROP FOLLOW
+-- PANEL PROP FOLLOW (V32 - ANTI GHOST + REALTIME)
 --====================================================
-local SEND_INTERVAL = 0.07
-local MIN_MOVEMENT = 0.10
-local BASE_PREDICTION = 0.10
-local MAX_PREDICTION = 0.30
-local MAX_VELOCITY = 40
-local ERROR_DELAY = 0.20
 local MAX_ERRORS = 5
+local NETWORK_RATE = 1 / 30        -- 30Hz network
+local MOVEMENT_THRESHOLD = 0.08    -- stud — di bawah ini dianggap diam
 
 local selectedProp = nil
 local selectedRemote = nil
@@ -1216,6 +1167,19 @@ local lastRTT = 0
 local successCount = 0
 local errorCount = 0
 local propConnections = {}
+
+-- Remote global dari ReplicatedStorage.Remotes
+local PROP_REMOTE = nil
+do
+    local remotesFolder = RS:FindFirstChild("Remotes")
+    if remotesFolder then
+        local r = remotesFolder:FindFirstChild("PropEditable_Request")
+        if r and r:IsA("RemoteFunction") then
+            PROP_REMOTE = r
+        end
+    end
+    print("[XLORD V32] PropEditable_Request:", PROP_REMOTE and "FOUND" or "MISSING")
+end
 
 local propPanel = Instance.new("Frame")
 propPanel.Name = "PropFollowPanel"
@@ -1363,38 +1327,113 @@ local function openPicker(items, callback)
     picker.CanvasSize = UDim2.fromOffset(0, #items * 39 + 8)
     picker.Visible = true
 end
+
+-- ═══════════════════════════════════════════════════════════════
+-- PROP SCANNER (V32)
+-- ═══════════════════════════════════════════════════════════════
+local function getPropOwnerValue(obj)
+    for _, d in ipairs(obj:GetDescendants()) do
+        if d.Name == "PropOwner" and d:IsA("ValueBase") then
+            return tostring(d.Value), d
+        end
+    end
+    local cur = obj.Parent
+    while cur and cur ~= workspace do
+        local po = cur:FindFirstChild("PropOwner", true)
+        if po and po:IsA("ValueBase") then
+            return tostring(po.Value), po
+        end
+        cur = cur.Parent
+    end
+    return nil, nil
+end
+
 local function scanProps()
     local ownedFound, fallbackFound = {}, {}
     local seen = {}
-    local username = localPlayer.Name:lower()
-    local ownedName = "prop" .. username
+    local debugStats = {
+        totalModels = 0,
+        withPropOwner = 0,
+        ownerValues = {}
+    }
+
+    local myName = localPlayer.Name:lower()
+    local myDisplay = localPlayer.DisplayName:lower()
+
     local folders = {
         workspace:FindFirstChild("WorkspaceCom"),
         workspace:FindFirstChild("bh_Props"),
-        workspace:FindFirstChild("Props")
+        workspace:FindFirstChild("Props"),
+        workspace:FindFirstChild("PropsFolder"),
+        workspace:FindFirstChild("Furniture"),
     }
+
     local function inspect(obj)
         if not (obj:IsA("Model") or obj:IsA("BasePart")) then return end
         if seen[obj] then return end
-        local name = obj.Name:lower()
-        local remote = obj:FindFirstChild("SetCurrentCFrame", true)
-        if not remote or not remote:IsA("RemoteFunction") then return end
         seen[obj] = true
-        local entry = { object = obj, remote = remote }
-        local ownerMatch = name == ownedName
-            or (name:find("prop", 1, true) and name:find(username, 1, true))
-        if ownerMatch then table.insert(ownedFound, entry)
-        elseif name:find("prop", 1, true) then table.insert(fallbackFound, entry) end
+
+        debugStats.totalModels = debugStats.totalModels + 1
+
+        local ownerValue, ownerObj = getPropOwnerValue(obj)
+        if ownerValue then
+            debugStats.withPropOwner = debugStats.withPropOwner + 1
+            if #debugStats.ownerValues < 5 then
+                table.insert(debugStats.ownerValues, ownerValue .. " (" .. obj.Name .. ")")
+            end
+        end
+
+        local entry = {
+            object = obj,
+            ownerValue = ownerValue,
+            ownerObj = ownerObj
+        }
+
+        local isOwned = false
+        if ownerValue then
+            local ov = ownerValue:lower()
+            isOwned = (ov == myName) or (ov == myDisplay)
+                        or (ov:find(myName, 1, true) ~= nil)
+        end
+        if not isOwned then
+            local name = obj.Name:lower()
+            local ownedName = "prop" .. myName
+            isOwned = (name == ownedName)
+                or (name:find("prop", 1, true) and name:find(myName, 1, true))
+        end
+
+        if isOwned then
+            table.insert(ownedFound, entry)
+        elseif not ownerValue then
+            table.insert(fallbackFound, entry)
+        end
     end
+
     for _, folder in ipairs(folders) do
         if folder then
-            for _, obj in ipairs(folder:GetDescendants()) do inspect(obj) end
+            for _, obj in ipairs(folder:GetDescendants()) do
+                inspect(obj)
+            end
             inspect(folder)
         end
     end
-    if #ownedFound > 0 then return ownedFound, false end
-    return fallbackFound, #fallbackFound > 0
+
+    print("[XLORD V32] Scan selesai:")
+    print("  Total Model/Part:", debugStats.totalModels)
+    print("  Dengan PropOwner:", debugStats.withPropOwner)
+    print("  Owned found:", #ownedFound)
+    print("  Fallback found:", #fallbackFound)
+    if #debugStats.ownerValues > 0 then
+        print("  Contoh PropOwner.Value:")
+        for _, v in ipairs(debugStats.ownerValues) do
+            print("    -", v)
+        end
+    end
+
+    if #ownedFound > 0 then return ownedFound, false, debugStats end
+    return fallbackFound, #fallbackFound > 0, debugStats
 end
+
 local function calculateBottomOffset(obj)
     local ok, result = pcall(function()
         local pivot = obj:GetPivot()
@@ -1407,28 +1446,49 @@ local function calculateBottomOffset(obj)
     if ok and type(result) == "number" then return result end
     return 0
 end
+
 local function selectProp(data)
     selectedProp = data.object
-    selectedRemote = data.remote
+    selectedRemote = PROP_REMOTE
+    if not selectedRemote then
+        notify("⚠ PropEditable_Request tidak ditemukan di RS.Remotes")
+        propLabel.Text = "Prop: " .. selectedProp.Name .. " (no remote)"
+        return
+    end
     local ok, cf = pcall(function() return selectedProp:GetPivot() end)
     if ok then rotation = cf.Rotation else rotation = CFrame.new() end
     bottomOffset = calculateBottomOffset(selectedProp)
+    local ownerInfo = data.ownerValue and (" | Owner: " .. data.ownerValue) or ""
     propLabel.Text = "Prop: " .. selectedProp.Name
-    notify(string.format("Prop dipilih | Bottom offset: %.2f", bottomOffset))
+    notify(string.format("Prop dipilih | Remote: %s | Offset: %.2f%s",
+        selectedRemote.Name, bottomOffset, ownerInfo))
 end
+
 propBind(propBtn.MouseButton1Click, function()
     if running then notify("STOP dahulu untuk scan prop") return end
+    if not PROP_REMOTE then
+        notify("⚠ PropEditable_Request tidak ada di RS.Remotes")
+        return
+    end
     notify("Scanning prop...")
-    local found, fallbackScan = scanProps()
-    if #found == 0 then notify("Prop tidak ditemukan. Spawn manual dahulu.") return end
-    if fallbackScan then notify("Prop pemilik tidak terdeteksi dari nama; pilih kandidat prop yang sesuai") end
+    local found, fallbackScan, stats = scanProps()
+    if #found == 0 then
+        notify(string.format("Prop tidak ditemukan (total=%d, PropOwner=%d). Spawn prop dulu.",
+            stats.totalModels, stats.withPropOwner))
+        return
+    end
+    if fallbackScan then
+        notify("Prop pemilik tidak terdeteksi; pilih kandidat prop")
+    end
     if #found == 1 then selectProp(found[1]) return end
     local items = {}
     for i, data in ipairs(found) do
-        table.insert(items, { label = "Prop " .. i .. " | " .. data.object.Name, value = data })
+        local owner = data.ownerValue and (" [Owner: " .. data.ownerValue .. "]") or ""
+        table.insert(items, { label = "Prop " .. i .. " | " .. data.object.Name .. owner, value = data })
     end
     openPicker(items, selectProp)
 end)
+
 local function getTargetRoot()
     propTarget = selectedPlayer
     if not propTarget or propTarget.Parent ~= Players then return nil end
@@ -1436,6 +1496,7 @@ local function getTargetRoot()
     if not character then return nil end
     return character:FindFirstChild("HumanoidRootPart")
 end
+
 local function getFootHeight(root)
     local character = root.Parent
     local humanoid = character:FindFirstChildOfClass("Humanoid")
@@ -1443,69 +1504,158 @@ local function getFootHeight(root)
     local distance = humanoid.HipHeight + root.Size.Y / 2
     return root.Position.Y - distance
 end
-local function calculatePosition(root)
-    local heightOffset = math.clamp(tonumber(heightBox.Text) or 0, -10, 20)
-    local velocity = root.AssemblyLinearVelocity
-    local horizontalVelocity = Vector3.new(velocity.X, 0, velocity.Z)
-    if horizontalVelocity.Magnitude > MAX_VELOCITY then
-        horizontalVelocity = horizontalVelocity.Unit * MAX_VELOCITY
-    end
-    local predictionTime = math.clamp(BASE_PREDICTION + lastRTT * 0.5, BASE_PREDICTION, MAX_PREDICTION)
-    local predicted = horizontalVelocity * predictionTime
-    local footY = getFootHeight(root)
-    local finalY = footY + bottomOffset + heightOffset
-    return Vector3.new(root.Position.X + predicted.X, finalY, root.Position.Z + predicted.Z)
-end
+
+-- ═══════════════════════════════════════════════════════════════
+-- 🔧 FOLLOW LOOP V32 — ANTI GHOST MOVEMENT + REALTIME
+--
+-- Cara kerja:
+--   1. PivotTo lokal 60Hz → smooth di screen kamu
+--   2. InvokeServer 30Hz → server sync
+--   3. ANTI GHOST: hanya invoke kalau target BERGERAK (> 0.08 stud)
+--   4. STOP EKSPLISIT: saat target berhenti, kirim posisi final SEKALI
+--   5. INFLIGHT FLAG: hanya 1 invoke pada satu waktu → queue tidak menumpuk
+-- ═══════════════════════════════════════════════════════════════
 local function followLoop(myToken)
-    local lastPosition = nil
     local lastStatus = 0
     local consecutiveErrors = 0
+    local lastNetworkUpdate = 0
+    local lastSentPosition = nil
+    local isMoving = false
+    local inflight = false
+    local heightOffset = math.clamp(tonumber(heightBox.Text) or 0, -10, 20)
+    local yOffset = bottomOffset + heightOffset
+    local rot = rotation
+
     while running and propAlive and token == myToken do
         local root = getTargetRoot()
-        if not root then notify("Menunggu target...") task.wait(0.2) continue end
-        if not selectedProp or not selectedProp.Parent then notify("Prop hilang") break end
-        local remote = selectedRemote
-        if not remote or not remote.Parent or not remote:IsA("RemoteFunction") then
-            notify("Remote prop hilang") break
+        if not root then
+            RunService.Heartbeat:Wait()
+            continue
         end
-        local position = calculatePosition(root)
-        local moved = not lastPosition or (position - lastPosition).Magnitude >= MIN_MOVEMENT
-        if moved then
-            local goal = CFrame.new(position) * rotation
-            local startTime = os.clock()
-            local ok, result = pcall(function() return remote:InvokeServer(goal) end)
-            lastRTT = os.clock() - startTime
-            if not running or token ~= myToken then break end
-            if ok and result ~= false then
-                successCount += 1
-                consecutiveErrors = 0
-                lastPosition = position
-                if os.clock() - lastStatus >= 0.8 then
-                    notify("FOLLOW KAKI: @" .. (propTarget and propTarget.Name or "target"))
-                    updateStats(); lastStatus = os.clock()
-                end
-            else
-                errorCount += 1
-                consecutiveErrors += 1
-                notify("Remote error: " .. tostring(result))
-                updateStats()
-                if consecutiveErrors >= MAX_ERRORS then notify("STOP: Terlalu banyak error") break end
-                task.wait(ERROR_DELAY)
+        if not selectedProp or not selectedProp.Parent then
+            notify("Prop hilang")
+            break
+        end
+        local remote = selectedRemote
+        if not remote or not remote.Parent then
+            notify("Remote prop hilang")
+            break
+        end
+
+        -- Hitung posisi target (precompute Y, tidak panggil getFootHeight setiap frame)
+        local humanoid = root.Parent:FindFirstChildOfClass("Humanoid")
+        local footY
+        if humanoid then
+            footY = root.Position.Y - (humanoid.HipHeight + root.Size.Y / 2)
+        else
+            footY = root.Position.Y - 3
+        end
+        local finalY = footY + yOffset
+        local goal = CFrame.new(root.Position.X, finalY, root.Position.Z) * rot
+
+        -- 🔧 LOKAL: PivotTo setiap frame (60Hz) → smooth di client
+        pcall(function()
+            selectedProp:PivotTo(goal)
+        end)
+
+        -- 🔧 NETWORK: cek gerakan + rate limit + 1 in-flight max
+        local now = tick()
+        if now - lastNetworkUpdate >= NETWORK_RATE and not inflight then
+            local moved = not lastSentPosition
+                          or (goal.Position - lastSentPosition).Magnitude > MOVEMENT_THRESHOLD
+
+            if moved then
+                -- Target BERGERAK → kirim update
+                lastNetworkUpdate = now
+                lastSentPosition = goal.Position
+                isMoving = true
+                inflight = true
+                task.spawn(function()
+                    local startTime = os.clock()
+                    local ok, result = pcall(function()
+                        return remote:InvokeServer("SetCurrentCFrame", selectedProp, goal)
+                    end)
+                    lastRTT = os.clock() - startTime
+                    inflight = false
+
+                    if not running or token ~= myToken then return end
+                    if ok and result ~= false then
+                        successCount += 1
+                        consecutiveErrors = 0
+                        if os.clock() - lastStatus >= 0.8 then
+                            notify("FOLLOW KAKI: @" .. (propTarget and propTarget.Name or "target"))
+                            updateStats()
+                            lastStatus = os.clock()
+                        end
+                    else
+                        errorCount += 1
+                        consecutiveErrors += 1
+                        if consecutiveErrors >= MAX_ERRORS then
+                            notify("STOP: Terlalu banyak error")
+                            running = false
+                        end
+                    end
+                end)
+            elseif isMoving then
+                -- 🔧 Target BERHENTI → kirim posisi final SEKALI (anti ghost)
+                lastNetworkUpdate = now
+                lastSentPosition = goal.Position
+                isMoving = false
+                inflight = true
+                task.spawn(function()
+                    local startTime = os.clock()
+                    local ok, result = pcall(function()
+                        return remote:InvokeServer("SetCurrentCFrame", selectedProp, goal)
+                    end)
+                    lastRTT = os.clock() - startTime
+                    inflight = false
+
+                    if not running or token ~= myToken then return end
+                    if ok and result ~= false then
+                        successCount += 1
+                        consecutiveErrors = 0
+                        updateStats()
+                    else
+                        errorCount += 1
+                        consecutiveErrors += 1
+                        updateStats()
+                        if consecutiveErrors >= MAX_ERRORS then
+                            notify("STOP: Terlalu banyak error")
+                            running = false
+                        end
+                    end
+                end)
             end
         end
-        task.wait(SEND_INTERVAL)
+
+        RunService.Heartbeat:Wait()
     end
-    if token == myToken then running = false; updateToggle(); updateStats() end
+
+    -- Cleanup final state
+    inflight = false
+    isMoving = false
+    lastSentPosition = nil
+
+    if token == myToken then
+        running = false
+        updateToggle()
+        updateStats()
+    end
 end
+
 local function stopFollow()
     running = false; token += 1; updateToggle(); updateStats(); notify("Follow dihentikan")
 end
+
 local function startFollow()
     if running then return end
     if not propTarget then notify("Pilih pemain dahulu") return end
     if not selectedProp then notify("Scan prop dahulu") return end
     if not selectedProp.Parent then notify("Prop sudah tidak tersedia") return end
-    if not selectedRemote or not selectedRemote.Parent then notify("Remote prop tidak tersedia") return end
+    if not selectedRemote or not selectedRemote.Parent then
+        notify("⚠ PropEditable_Request tidak tersedia")
+        return
+    end
     if not getTargetRoot() then notify("Karakter target belum tersedia") return end
     running = true; token += 1
     lastRTT = 0; successCount = 0; errorCount = 0
@@ -1514,6 +1664,7 @@ local function startFollow()
     local myToken = token
     task.spawn(function() followLoop(myToken) end)
 end
+
 propBind(toggle.MouseButton1Click, function()
     if running then stopFollow() else startFollow() end
 end)
@@ -1531,7 +1682,6 @@ gui.Destroying:Connect(function()
     for _, connection in ipairs(propConnections) do
         pcall(function() connection:Disconnect() end)
     end
-    if trampolinePreview then trampolinePreview:Destroy(); trampolinePreview = nil end
     stopFling(true)
     if cameraConnection then cameraConnection:Disconnect() end
     for _, connection in ipairs(connections) do
@@ -1541,4 +1691,4 @@ gui.Destroying:Connect(function()
 end)
 
 refreshPlayers()
-print("[XLORD V24 CLEAN + SC] Loaded: Auto Sofa HYPER SPIN, Teleport, LIHAT, trampoline TEST, SC Protection, resize, minimize | TARIK, XYZ DIHAPUS")
+print("[XLORD V32] Loaded: Anti-Ghost Follow (30Hz network, 60Hz local) + PropEditable_Request + PropOwner scan + Auto Sofa + SC + Teleport")
