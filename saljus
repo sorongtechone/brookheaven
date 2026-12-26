@@ -1,4 +1,4 @@
---// SNOWBALL DUAL PLAYER TRACKER + REALTIME AUTO FIRE (WITH OFFSET)
+--// SNOWBALL DUAL PLAYER TRACKER + REALTIME AUTO FIRE (WITH OFFSET) - FIXED MINIMIZE
 --// Delta Executor
 
 local Players = game:GetService("Players")
@@ -59,12 +59,14 @@ GUI.ResetOnSpawn = false
 GUI.Parent = PlayerGui
 
 local Main = Instance.new("Frame")
+Main.Name = "Main"
 Main.Size = UDim2.fromOffset(350, 520)
 Main.Position = UDim2.new(0.5, -175, 0.5, -260)
 Main.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
 Main.BorderSizePixel = 0
 Main.Active = true
 Main.Draggable = true
+Main.ClipsDescendants = true
 Main.Parent = GUI
 
 local function corner(obj)
@@ -84,6 +86,7 @@ local function button(name, txt, pos, size, color)
     b.TextColor3 = Color3.new(1,1,1)
     b.Font = Enum.Font.GothamBold
     b.TextSize = 12
+    b.Active = true
     b.Parent = Main
     corner(b)
     return b
@@ -105,10 +108,13 @@ local function label(name, txt, pos, size)
 end
 
 -- TITLE BAR
-label("Title", "SNOWBALL DUAL TRACKER", UDim2.fromOffset(10, 5), UDim2.new(1, -100, 0, 30))
+local Title = label("Title", "SNOWBALL DUAL TRACKER", UDim2.fromOffset(10, 5), UDim2.new(1, -100, 0, 30))
+Title.ZIndex = 10
 
 local Minimize = button("Minimize", "-", UDim2.new(1, -75, 0, 5), UDim2.fromOffset(30, 25), Color3.fromRGB(80,80,90))
+Minimize.ZIndex = 10
 local Close = button("Close", "X", UDim2.new(1, -40, 0, 5), UDim2.fromOffset(30, 25), Color3.fromRGB(180,45,45))
+Close.ZIndex = 10
 
 -- ============================================================
 -- PANEL SELECTOR TERPADU (TAB + SEARCH + LIST)
@@ -333,17 +339,34 @@ FireBtn.MouseButton1Click:Connect(function()
 end)
 
 -- ============================================================
--- MINIMIZE
+-- MINIMIZE (FIXED)
 -- ============================================================
-Minimize.MouseButton1Click:Connect(function()
-    minimized = not minimized
-    for _, obj in ipairs(Main:GetChildren()) do
-        if obj ~= Minimize and obj.Name ~= "Title" and obj ~= Close then
-            obj.Visible = not minimized
-        end
+local function setMinimized(state)
+    minimized = state
+
+    -- Hide / show semua konten kecuali title bar
+    SelectorPanel.Visible = not state
+    Refresh.Visible = not state
+    Start.Visible = not state
+    FireBtn.Visible = not state
+    Info.Visible = not state
+
+    -- Ukuran window
+    if state then
+        Main.Size = UDim2.fromOffset(350, 35)
+    else
+        Main.Size = UDim2.fromOffset(350, 520)
     end
-    Main.Size = minimized and UDim2.fromOffset(350,35) or UDim2.fromOffset(350,520)
-    Minimize.Text = minimized and "+" or "-"
+
+    -- Posisi tombol minimize/close tetap relatif kanan atas (width tetap 350)
+    Minimize.Position = UDim2.new(1, -75, 0, 5)
+    Close.Position = UDim2.new(1, -40, 0, 5)
+
+    Minimize.Text = state and "+" or "-"
+end
+
+Minimize.MouseButton1Click:Connect(function()
+    setMinimized(not minimized)
 end)
 
 -- ============================================================
@@ -407,4 +430,4 @@ Players.PlayerRemoving:Connect(function(plr)
 end)
 
 refreshPlayers()
-print("[Snowball Dual Tracker + AutoFire + Offset + Search] Loaded")
+print("[Snowball Dual Tracker + AutoFire + Offset + Search + Fixed Minimize] Loaded")
