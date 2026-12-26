@@ -1,0 +1,410 @@
+--// SNOWBALL DUAL PLAYER TRACKER + REALTIME AUTO FIRE (WITH OFFSET)
+--// Delta Executor
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- CLEANUP
+local old = PlayerGui:FindFirstChild("SnowballTracker")
+if old then old:Destroy() end
+
+local running = false
+local minimized = false
+
+local selectedTarget = nil
+local selectedOrigin = nil
+
+local FIRE_TARGET = Vector3.zero
+local FIRE_ORIGIN = Vector3.zero
+local FIRE_TIMESTAMP = 1797956896.333848
+local fireCount = 0
+local lastFireOk = true
+local lastError = ""
+
+-- OFFSET DARI PELEMPAR
+local ORIGIN_UP_OFFSET = -2
+local ORIGIN_FORWARD_OFFSET = -6
+
+local function validPlayer(plr)
+    return plr and plr ~= LocalPlayer and plr.Parent == Players
+end
+
+local function getRoot(plr)
+    if not validPlayer(plr) then return nil end
+    local char = plr.Character
+    return char and char:FindFirstChild("HumanoidRootPart")
+end
+
+local function computeThrowOrigin(originPos, targetPos)
+    local dir = targetPos - originPos
+    local flat = Vector3.new(dir.X, 0, dir.Z)
+    if flat.Magnitude < 0.001 then
+        flat = Vector3.new(0, 0, -1)
+    end
+    flat = flat.Unit
+    return originPos
+        + Vector3.new(0, ORIGIN_UP_OFFSET, 0)
+        + flat * ORIGIN_FORWARD_OFFSET
+end
+
+-- ============================================================
+-- GUI
+-- ============================================================
+local GUI = Instance.new("ScreenGui")
+GUI.Name = "SnowballTracker"
+GUI.ResetOnSpawn = false
+GUI.Parent = PlayerGui
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.fromOffset(350, 520)
+Main.Position = UDim2.new(0.5, -175, 0.5, -260)
+Main.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+Main.BorderSizePixel = 0
+Main.Active = true
+Main.Draggable = true
+Main.Parent = GUI
+
+local function corner(obj)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 7)
+    c.Parent = obj
+end
+corner(Main)
+
+local function button(name, txt, pos, size, color)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Text = txt
+    b.Position = pos
+    b.Size = size
+    b.BackgroundColor3 = color
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 12
+    b.Parent = Main
+    corner(b)
+    return b
+end
+
+local function label(name, txt, pos, size)
+    local l = Instance.new("TextLabel")
+    l.Name = name
+    l.Text = txt
+    l.Position = pos
+    l.Size = size
+    l.BackgroundTransparency = 1
+    l.TextColor3 = Color3.new(1,1,1)
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = 12
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Parent = Main
+    return l
+end
+
+-- TITLE BAR
+label("Title", "SNOWBALL DUAL TRACKER", UDim2.fromOffset(10, 5), UDim2.new(1, -100, 0, 30))
+
+local Minimize = button("Minimize", "-", UDim2.new(1, -75, 0, 5), UDim2.fromOffset(30, 25), Color3.fromRGB(80,80,90))
+local Close = button("Close", "X", UDim2.new(1, -40, 0, 5), UDim2.fromOffset(30, 25), Color3.fromRGB(180,45,45))
+
+-- ============================================================
+-- PANEL SELECTOR TERPADU (TAB + SEARCH + LIST)
+-- ============================================================
+local SelectorPanel = Instance.new("Frame")
+SelectorPanel.Name = "SelectorPanel"
+SelectorPanel.Size = UDim2.new(1, -20, 0, 200)
+SelectorPanel.Position = UDim2.fromOffset(10, 42)
+SelectorPanel.BackgroundColor3 = Color3.fromRGB(35,35,45)
+SelectorPanel.BorderSizePixel = 0
+SelectorPanel.Parent = Main
+corner(SelectorPanel)
+
+-- TAB BAR
+local TabBar = Instance.new("Frame")
+TabBar.Name = "TabBar"
+TabBar.Size = UDim2.new(1, 0, 0, 28)
+TabBar.BackgroundTransparency = 1
+TabBar.Parent = SelectorPanel
+
+local TargetTab = Instance.new("TextButton")
+TargetTab.Name = "TargetTab"
+TargetTab.Size = UDim2.new(0.5, -2, 1, 0)
+TargetTab.Position = UDim2.fromOffset(2, 0)
+TargetTab.BackgroundColor3 = Color3.fromRGB(80,95,160)
+TargetTab.TextColor3 = Color3.new(1,1,1)
+TargetTab.Font = Enum.Font.GothamBold
+TargetTab.TextSize = 11
+TargetTab.Text = "TARGET: NONE"
+TargetTab.Parent = TabBar
+corner(TargetTab)
+
+local OriginTab = Instance.new("TextButton")
+OriginTab.Name = "OriginTab"
+OriginTab.Size = UDim2.new(0.5, -2, 1, 0)
+OriginTab.Position = UDim2.new(0.5, 0, 0, 0)
+OriginTab.BackgroundColor3 = Color3.fromRGB(110,65,55)
+OriginTab.TextColor3 = Color3.new(1,1,1)
+OriginTab.Font = Enum.Font.GothamBold
+OriginTab.TextSize = 11
+OriginTab.Text = "ORIGIN: NONE"
+OriginTab.Parent = TabBar
+corner(OriginTab)
+
+-- SEARCH BOX
+local SearchBox = Instance.new("TextBox")
+SearchBox.Name = "SearchBox"
+SearchBox.Size = UDim2.new(1, -4, 0, 26)
+SearchBox.Position = UDim2.fromOffset(2, 32)
+SearchBox.BackgroundColor3 = Color3.fromRGB(20,20,28)
+SearchBox.TextColor3 = Color3.new(1,1,1)
+SearchBox.PlaceholderText = "Cari nama player..."
+SearchBox.PlaceholderColor3 = Color3.fromRGB(120,120,140)
+SearchBox.Font = Enum.Font.Gotham
+SearchBox.TextSize = 11
+SearchBox.Text = ""
+SearchBox.ClearTextOnFocus = false
+SearchBox.Parent = SelectorPanel
+corner(SearchBox)
+
+-- LIST
+local List = Instance.new("ScrollingFrame")
+List.Name = "List"
+List.Size = UDim2.new(1, -4, 1, -62)
+List.Position = UDim2.fromOffset(2, 60)
+List.BackgroundTransparency = 1
+List.ScrollBarThickness = 4
+List.CanvasSize = UDim2.new()
+List.Parent = SelectorPanel
+
+local Layout = Instance.new("UIListLayout")
+Layout.Padding = UDim.new(0,3)
+Layout.Parent = List
+
+local dropdownMode = "TARGET"
+
+local function refreshPlayers()
+    for _, obj in ipairs(List:GetChildren()) do
+        if obj:IsA("TextButton") then obj:Destroy() end
+    end
+
+    local query = string.lower(SearchBox.Text)
+
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer
+            and plr ~= selectedTarget
+            and plr ~= selectedOrigin
+            and string.find(string.lower(plr.Name), query, 1, true) then
+
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1, -5, 0, 26)
+            b.BackgroundColor3 = Color3.fromRGB(55,55,70)
+            b.TextColor3 = Color3.new(1,1,1)
+            b.Text = plr.Name
+            b.Font = Enum.Font.Gotham
+            b.TextSize = 11
+            b.Parent = List
+            corner(b)
+
+            b.MouseButton1Click:Connect(function()
+                if not validPlayer(plr) then return end
+
+                if dropdownMode == "TARGET" then
+                    selectedTarget = plr
+                    TargetTab.Text = "TARGET: " .. plr.Name
+                else
+                    selectedOrigin = plr
+                    OriginTab.Text = "ORIGIN: " .. plr.Name
+                end
+
+                SearchBox.Text = ""
+                refreshPlayers()
+            end)
+        end
+    end
+
+    task.wait()
+    List.CanvasSize = UDim2.fromOffset(0, Layout.AbsoluteContentSize.Y + 5)
+end
+
+TargetTab.MouseButton1Click:Connect(function()
+    dropdownMode = "TARGET"
+    TargetTab.BackgroundColor3 = Color3.fromRGB(80,95,160)
+    OriginTab.BackgroundColor3 = Color3.fromRGB(110,65,55)
+    refreshPlayers()
+end)
+
+OriginTab.MouseButton1Click:Connect(function()
+    dropdownMode = "ORIGIN"
+    OriginTab.BackgroundColor3 = Color3.fromRGB(160,90,70)
+    TargetTab.BackgroundColor3 = Color3.fromRGB(55,65,110)
+    refreshPlayers()
+end)
+
+SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
+    refreshPlayers()
+end)
+
+-- ============================================================
+-- TOMBOL AKSI
+-- ============================================================
+local Refresh = button("Refresh", "REFRESH PLAYERS", UDim2.fromOffset(10, 248), UDim2.new(1, -20, 0, 28), Color3.fromRGB(65,95,150))
+local Start = button("Start", "START TRACKING + AUTO FIRE", UDim2.fromOffset(10, 282), UDim2.new(1, -20, 0, 28), Color3.fromRGB(30,145,80))
+local FireBtn = button("Fire", "FIRE SNOWBALL (MANUAL)", UDim2.fromOffset(10, 316), UDim2.new(1, -20, 0, 28), Color3.fromRGB(150,70,180))
+
+-- ============================================================
+-- INFO PANEL
+-- ============================================================
+local Info = Instance.new("TextLabel")
+Info.Name = "Info"
+Info.Size = UDim2.new(1, -20, 0, 150)
+Info.Position = UDim2.fromOffset(10, 350)
+Info.BackgroundColor3 = Color3.fromRGB(15,15,20)
+Info.TextColor3 = Color3.fromRGB(180,220,255)
+Info.Font = Enum.Font.Code
+Info.TextSize = 10
+Info.TextXAlignment = Enum.TextXAlignment.Left
+Info.TextYAlignment = Enum.TextYAlignment.Top
+Info.Text = "Status: STOPPED\nTarget: None\nOrigin: None"
+Info.Parent = Main
+corner(Info)
+
+-- ============================================================
+-- FIRE FUNCTION
+-- ============================================================
+local function fireSnowball(originPos, targetPos)
+    local char = LocalPlayer.Character
+    local sb = char and char:FindFirstChild("Snowball")
+    local Event = sb and sb:FindFirstChild("SnowballThrow")
+    if not Event then return false, "Snowball/SnowballThrow tidak ada" end
+
+    local ok, err = pcall(function()
+        Event:FireServer(originPos, targetPos, FIRE_TIMESTAMP)
+    end)
+
+    if ok then
+        fireCount = fireCount + 1
+        return true
+    else
+        return false, tostring(err)
+    end
+end
+
+-- ============================================================
+-- START / STOP
+-- ============================================================
+Start.MouseButton1Click:Connect(function()
+    running = not running
+    if running then
+        Start.Text = "STOP TRACKING + AUTO FIRE"
+        Start.BackgroundColor3 = Color3.fromRGB(180,45,45)
+    else
+        Start.Text = "START TRACKING + AUTO FIRE"
+        Start.BackgroundColor3 = Color3.fromRGB(30,145,80)
+    end
+end)
+
+-- ============================================================
+-- MANUAL FIRE
+-- ============================================================
+FireBtn.MouseButton1Click:Connect(function()
+    local originRoot = getRoot(selectedOrigin)
+    local targetRoot = getRoot(selectedTarget)
+    if not originRoot or not targetRoot then
+        Info.Text = "ERROR: Origin/Target belum dipilih atau mati"
+        return
+    end
+
+    local rawOrigin = originRoot.Position
+    FIRE_TARGET = targetRoot.Position
+    FIRE_ORIGIN = computeThrowOrigin(rawOrigin, FIRE_TARGET)
+
+    local ok, err = fireSnowball(FIRE_ORIGIN, FIRE_TARGET)
+    if not ok then
+        lastFireOk = false
+        lastError = tostring(err)
+        Info.Text = "ERROR: " .. tostring(err)
+    else
+        lastFireOk = true
+        lastError = ""
+    end
+end)
+
+-- ============================================================
+-- MINIMIZE
+-- ============================================================
+Minimize.MouseButton1Click:Connect(function()
+    minimized = not minimized
+    for _, obj in ipairs(Main:GetChildren()) do
+        if obj ~= Minimize and obj.Name ~= "Title" and obj ~= Close then
+            obj.Visible = not minimized
+        end
+    end
+    Main.Size = minimized and UDim2.fromOffset(350,35) or UDim2.fromOffset(350,520)
+    Minimize.Text = minimized and "+" or "-"
+end)
+
+-- ============================================================
+-- CLOSE
+-- ============================================================
+Close.MouseButton1Click:Connect(function()
+    running = false
+    GUI:Destroy()
+end)
+
+-- ============================================================
+-- REALTIME TRACKING + AUTO FIRE
+-- ============================================================
+RunService.RenderStepped:Connect(function()
+    if not running then return end
+
+    local targetRoot = getRoot(selectedTarget)
+    local originRoot = getRoot(selectedOrigin)
+
+    if targetRoot then
+        FIRE_TARGET = targetRoot.Position
+    end
+
+    if originRoot and targetRoot then
+        FIRE_ORIGIN = computeThrowOrigin(originRoot.Position, FIRE_TARGET)
+        local ok, err = fireSnowball(FIRE_ORIGIN, FIRE_TARGET)
+        if not ok then
+            lastFireOk = false
+            lastError = tostring(err)
+        else
+            lastFireOk = true
+            lastError = ""
+        end
+    end
+
+    Info.Text = string.format(
+        "STATUS: %s\nTARGET: %s\nORIGIN: %s\nORIGIN POS: %s\nTARGET POS: %s\nFIRED: %d\n%s",
+        running and "TRACKING + AUTO FIRE" or "STOPPED",
+        selectedTarget and selectedTarget.Name or "NONE",
+        selectedOrigin and selectedOrigin.Name or "NONE",
+        tostring(FIRE_ORIGIN),
+        tostring(FIRE_TARGET),
+        fireCount,
+        lastFireOk and "" or ("ERR: " .. lastError)
+    )
+end)
+
+-- ============================================================
+-- PLAYER REMOVING
+-- ============================================================
+Players.PlayerRemoving:Connect(function(plr)
+    if selectedTarget == plr then
+        selectedTarget = nil
+        TargetTab.Text = "TARGET: NONE"
+    end
+    if selectedOrigin == plr then
+        selectedOrigin = nil
+        OriginTab.Text = "ORIGIN: NONE"
+    end
+    refreshPlayers()
+end)
+
+refreshPlayers()
+print("[Snowball Dual Tracker + AutoFire + Offset + Search] Loaded")
